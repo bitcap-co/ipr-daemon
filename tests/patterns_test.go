@@ -9,7 +9,7 @@ import (
 )
 
 func TestSealminerParse(t *testing.T) {
-	var data json.RawMessage = []byte(`{"Type":3,"Status":0,"Substatus":[]}\x00\x00\x00\x00{"MAC":"50:d4:48:4b:08:1b","Type":"A2","Firmware":"2025040301","CtrlBoardVersion":"taurus_air_v1.1","Protocol":537929985,"NetInterfaceCnt":3,"UpgradeStatus":0,"MainBoardSN":"S127200251200340","RatedInputPower":4300,"InputPowerLimit":3400,"BoardSnArray":[{"SN":"S124600251201353","BinVer":1,"BinNum":29},{"SN":"S124600251200944","BinVer":1,"BinNum":29},{"SN":"S124600251200910","BinVer":1,"BinNum":29}]}\x00\x00{"Interface":"eth0","Active":false,"DHCP":true,"IPV4":"192.168.1.2","Netmask":"255.255.255.0","Gateway":"192.168.1.1","DNS1":"114.114.114.114","DNS2":"8.8.8.8","AutoReboot":false}\x00{"Interface":"eth1","Active":true,"DHCP":true,"IPV4":"172.16.50.29","Netmask":"255.255.255.0","Gateway":"172.16.50.1","DNS1":"172.16.50.1","DNS2":"","AutoReboot":false}\x00\x00\x00\x00{"Interface":"bridge","Active":false,"DHCP":true,"IPV4":"192.168.1.4","Netmask":"255.255.255.0","Gateway":"192.168.1.1","DNS1":"114.114.114.114","DNS2":"8.8.8.8","AutoReboot":false}\x00\x00\x00{"Pools":[{"URL":"sha256asicboost.auto.nicehash.com:9200","Worker":"NHbVmEq1dwpK8RQPdGGPQ4hDoTHVdkidwLcf.seal01","Password":"x"},{"URL":"sha256asicboost.auto.nicehash.com:9200","Worker":"NHbVmEq1dwpK8RQPdGGPQ4hDoTHVdkidwLcf","Password":"x"}],"IPSuffixEnable":false,"SocketProxyEnabale":false,"SocketProxy":"","AutoReboot":false}\x00\x00\x00\x00{"Room":0,"Cabinet":0,"Floor":0,"Pos":0}\x00\x00\x00\x00`)
+	var data json.RawMessage = []byte(`{"Type":3,"Status":0,"Substatus":[]}\x00\x00\x00\x00{"MAC":"02:00:00:00:00:01","Type":"A2","Firmware":"2025040301","CtrlBoardVersion":"taurus_air_v1.1","Protocol":537929985,"NetInterfaceCnt":3,"UpgradeStatus":0,"MainBoardSN":"serial-1","RatedInputPower":4300,"InputPowerLimit":3400,"BoardSnArray":[{"SN":"serial-2","BinVer":1,"BinNum":29},{"SN":"serial-3","BinVer":1,"BinNum":29},{"SN":"serial-4","BinVer":1,"BinNum":29}]}\x00\x00{"Interface":"eth0","Active":false,"DHCP":true,"IPV4":"198.18.0.3","Netmask":"198.18.0.4","Gateway":"198.18.0.5","DNS1":"198.18.0.6","DNS2":"198.18.0.7","AutoReboot":false}\x00{"Interface":"eth1","Active":true,"DHCP":true,"IPV4":"198.18.0.1","Netmask":"198.18.0.4","Gateway":"198.18.0.8","DNS1":"198.18.0.8","DNS2":"","AutoReboot":false}\x00\x00\x00\x00{"Interface":"bridge","Active":false,"DHCP":true,"IPV4":"198.18.0.9","Netmask":"198.18.0.4","Gateway":"198.18.0.5","DNS1":"198.18.0.6","DNS2":"198.18.0.7","AutoReboot":false}\x00\x00\x00{"Pools":[{"URL":"pool-1.example.invalid:3333","Worker":"worker-1","Password":"password-1"},{"URL":"pool-1.example.invalid:3333","Worker":"worker-2","Password":"password-1"}],"IPSuffixEnable":false,"SocketProxyEnabale":false,"SocketProxy":"","AutoReboot":false}\x00\x00\x00\x00{"Room":0,"Cabinet":0,"Floor":0,"Pos":0}\x00\x00\x00\x00`)
 	data = bytes.ReplaceAll(data, []byte(`\x00`), []byte{0x00})
 	ipreport, ok := iprd.NewIPReportFromHint(iprd.Sealminer)
 	if !ok {
@@ -20,7 +20,7 @@ func TestSealminerParse(t *testing.T) {
 		t.Fatalf("got error %v, want no error", err)
 	}
 	got := ipreport.MacAddr()
-	want := "50:d4:48:4b:08:1b"
+	want := "02:00:00:00:00:01"
 	if got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
@@ -64,9 +64,21 @@ func TestIBeLinkParse(t *testing.T) {
 	if got != "198.18.0.1" {
 		t.Errorf("got %s, want 198.18.0.1", got)
 	}
+	got = ipreport.Netmask
+	if got != "198.18.0.3" {
+		t.Errorf("got %s, want 198.18.0.3", got)
+	}
+	got = ipreport.Gateway
+	if got != "198.18.0.4" {
+		t.Errorf("got %s, want 198.18.0.4", got)
+	}
 	got = ipreport.MacAddr()
 	if got != "02:00:00:00:00:03" {
 		t.Errorf("got %s, want 02:00:00:00:00:03", got)
+	}
+	got = ipreport.CgminerVersion
+	if got != "cgminer-6.0.44" {
+		t.Errorf("got %s, want cgminer-6.0.44", got)
 	}
 }
 
