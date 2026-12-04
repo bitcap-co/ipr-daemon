@@ -8,7 +8,7 @@ import (
 )
 
 func TestFreeBSDVlanReqABILayout(t *testing.T) {
-	var req freeBSDVlanReq
+	var req bsdVlanReq
 
 	if got := unsafe.Sizeof(req); got != 20 {
 		t.Errorf("freeBSDVlanReq size = %d, want 20", got)
@@ -22,7 +22,7 @@ func TestFreeBSDVlanReqABILayout(t *testing.T) {
 }
 
 func TestFreeBSDIfReqABILayout(t *testing.T) {
-	var req freeBSDIfReq
+	var req bsdIfReq
 
 	if got := unsafe.Sizeof(req); got != 32 {
 		t.Errorf("freeBSDIfReq size = %d, want 32", got)

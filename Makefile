@@ -436,8 +436,13 @@ endif
 # macOS/darwin
 ifeq ($(GOOS),darwin)
 DARWIN_S_NAME := $(DIST_DIR)$(OUTPUT_BINARY)-$(PROJECT_VERSION)-darwin-$(GOARCH)
-## darwin : build MacOS/amd64 binary
-darwin: $(DARWIN_S_NAME)
+
+.PHONY: darwin .darwin-test
+.darwin-test:
+	go test ./pkg/iprd -run 'TestDarwin.*ABILayout$$'
+
+## darwin : test the Darwin ABI and build a macOS binary
+darwin: .darwin-test $(DARWIN_S_NAME)
 
 $(DARWIN_S_NAME): $(wildcard ./cmd/*.go) .prepare
 	CGO_ENABLED=1 go build -ldflags='$(LDFLAGS)' \

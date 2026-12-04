@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || freebsd
 
 package iprd
 
@@ -45,6 +45,8 @@ func GetInterfaces() ([]IPRInterface, error) {
 			continue
 		}
 
+		vlan, _ := getPlatformVlanConfig(dev.Name)
+
 		interfaces = append(interfaces, IPRInterface{
 			Index:        netDev.Index,
 			Name:         dev.Name,
@@ -53,7 +55,7 @@ func GetInterfaces() ([]IPRInterface, error) {
 			IPv4:         ipv4,
 			HardwareAddr: netDev.HardwareAddr,
 			Flags:        netDev.Flags,
-			Vlan:         VlanConfig{},
+			Vlan:         vlan,
 		})
 	}
 	if len(interfaces) == 0 {
