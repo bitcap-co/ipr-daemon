@@ -43,8 +43,10 @@ var (
 	flIgnoredDevices     iprdconfig.FlagSlice
 	flCaptureFile        = flag.String("capture-file", "", "Path to write captured packets to in PCAP-NG format for replay/debugging.")
 	flRotateCaptureFiles = flag.Bool("rotate-capture", false, "Switch to rotate up to four capture files instead of flushing the active file at its size limit.")
+	flDisableSuppression = flag.Bool("disable-suppression", false, "Switch to disable automatic suppression of unrecognized/unknown network traffic.\nAutomatic suppression is enabled by default to suppress network devices sending unrecognized/invalid traffic\nfor \"less-isolated\" networks/interfaces (e.g. other network devices on the same network).")
+	flPersistSuppressed  = flag.Bool("persist-suppressed", false, "Switch to persist currently suppressed devices as globally ignored devices in the pointed configuration file. Effective on next daemon restart.")
 	flForwardBind        = flag.String("b", "", "Bind address for the TCP broadcast stream; target host in status mode. Empty binds all interfaces.")
-	flForwardPort        = flag.Int("p", 0, "Forwarding port for the TCP broadcast stream.")
+	flForwardPort        = flag.Int("p", 7788, "Forwarding port for the TCP broadcast stream.")
 	flMDNS               = flag.Bool("mdns", false, "Switch to enable mDNS/DNS-SD advertising of the TCP forwarding endpoint.")
 	flMDNSInterfaces     iprdconfig.FlagSlice
 	flConfigFile         = flag.String("c", "", "Path to TOML configuration file. Overrides any other supplied flags.")
@@ -125,6 +127,8 @@ func main() {
 			NetworkExclusions:  []string(flNetworkExclusions),
 			CaptureFile:        *flCaptureFile,
 			RotateCaptureFiles: *flRotateCaptureFiles,
+			DisableSuppression: *flDisableSuppression,
+			PersistSuppressed:  *flPersistSuppressed,
 		},
 		ForwardConfig: iprdconfig.ForwardConfig{
 			Bind:           *flForwardBind,
@@ -274,6 +278,24 @@ func main() {
 			}
 		}
 		log.Fatal(err)
+	}
+	// update current runtime configuration to the config file on exit.
+	if *flConfigFile != "" {
+		runtimeCfg := cfg
+		// ensure we have the latest configuration from file.
+		if currCfg, err := iprdconfig.NewIPRDConfigFromFile(*flConfigFile); err == nil {
+			runtimeCfg = cfg.Merge(currCfg)
+		}
+		// persist actively suppressed devices if enabled
+		if !runtimeCfg.DisableSuppression && runtimeCfg.PersistSuppressed {
+			if len(manager.SuppressedDevices()) > 0 {
+				runtimeCfg.IgnoredDevices = mergeSortedUnique(runtimeCfg.IgnoredDevices, manager.SuppressedDevices())
+			}
+		}
+		if err := iprdconfig.WriteIPRDConfigToFile(runtimeCfg, *flConfigFile); err != nil {
+			log.Error(err)
+		}
+		log.Info(fmt.Sprintf("wrote updated runtime config -> %s", *flConfigFile))
 	}
 	log.Info("exiting...")
 }

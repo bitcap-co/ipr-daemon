@@ -8,20 +8,19 @@ import (
 )
 
 func TestUpdateExistingConfigUpdatesOnlyMatchingInterface(t *testing.T) {
-	curr := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{
-		ListenInterfaces: []string{"eth0", "eth1"},
-		Interfaces: []iprdconfig.InterfaceConfig{
-			{
-				Selector:          "eth0",
-				IgnoredDevices:    []string{"00:00:00:00:00:01"},
-				NetworkExclusions: []string{"10"},
-			},
-			{
-				Selector:          "eth1",
-				NetworkInclusions: []string{"192.168.1"},
-			},
+	curr := iprdconfig.DefaultIPRDConfig()
+	curr.ListenInterfaces = []string{"eth0", "eth1"}
+	curr.Interfaces = []iprdconfig.InterfaceConfig{
+		{
+			Selector:          "eth0",
+			IgnoredDevices:    []string{"00:00:00:00:00:01"},
+			NetworkExclusions: []string{"10"},
 		},
-	}}
+		{
+			Selector:          "eth1",
+			NetworkInclusions: []string{"192.168.1"},
+		},
+	}
 	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{
 		ListenInterfaces: []string{"eth1"},
 		Interfaces: []iprdconfig.InterfaceConfig{
@@ -132,12 +131,11 @@ func TestUpdateExistingConfigDisablingAutoValidatesExplicitInterfaces(t *testing
 }
 
 func TestUpdateExistingConfigAddsMultipleTargetInterfaces(t *testing.T) {
-	curr := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{
-		ListenInterfaces: []string{"eth0"},
-		Interfaces: []iprdconfig.InterfaceConfig{
-			{Selector: "eth0", NetworkInclusions: []string{"10"}},
-		},
-	}}
+	curr := iprdconfig.DefaultIPRDConfig()
+	curr.ListenInterfaces = []string{"eth0"}
+	curr.Interfaces = []iprdconfig.InterfaceConfig{
+		{Selector: "eth0", NetworkInclusions: []string{"10"}},
+	}
 	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{
 		ListenInterfaces: []string{"eth0", "eth1", "eth2"},
 		Interfaces: []iprdconfig.InterfaceConfig{

@@ -67,6 +67,8 @@ type ListenerConfig struct {
 	NetworkExclusions  []string          `toml:"network_exclusions" json:"network_exclusions"`
 	CaptureFile        string            `toml:"capture_file" json:"capture_file"`
 	RotateCaptureFiles bool              `toml:"rotate_capture_files" json:"rotate_capture_files"`
+	DisableSuppression bool              `toml:"disable_suppression" json:"disable_suppression"`
+	PersistSuppressed  bool              `toml:"persist_suppressed" json:"persist_suppressed"`
 }
 
 // Validate returns an error if ListenerConfig contains invalid values.
@@ -95,6 +97,10 @@ func (cfg *ListenerConfig) Validate() error {
 		if interfaceCfg.NoRootNetwork && len(interfaceCfg.NetworkInclusions) == 0 {
 			return fmt.Errorf("interface %q excludes its root network but has no network inclusions", selector)
 		}
+	}
+
+	if cfg.PersistSuppressed && cfg.DisableSuppression {
+		return fmt.Errorf("persist_suppressed requires disable_suppression to be false")
 	}
 	return nil
 }
@@ -145,6 +151,12 @@ func (cfg *ListenerConfig) Merge(target *ListenerConfig) *ListenerConfig {
 	}
 	if target.RotateCaptureFiles {
 		result.RotateCaptureFiles = true
+	}
+	if target.DisableSuppression {
+		result.DisableSuppression = true
+	}
+	if target.PersistSuppressed {
+		result.PersistSuppressed = true
 	}
 	if target.NoRootNetwork {
 		result.NoRootNetwork = true
@@ -219,15 +231,26 @@ func DefaultListenerConfig() *ListenerConfig {
 		NetworkExclusions:  []string{},
 		CaptureFile:        "",
 		RotateCaptureFiles: false,
+		DisableSuppression: false,
+		PersistSuppressed:  false,
 	}
+}
+
+// NormalizeListenerConfig normalizes and validates a complete listener configuration
+// without reapplying defaults. This preserves valid zero values.
+func NormalizeListenerConfig(supplied *ListenerConfig) (*ListenerConfig, error) {
+	if supplied == nil {
+		return nil, fmt.Errorf("listener configuration is nil")
+	}
+	cfg := *supplied
+	cfg.normalizeListenInterfaces()
+	return &cfg, cfg.Validate()
 }
 
 // ParseListenerConfig applies listener defaults, normalizes interface selectors,
 // and validates the resulting configuration.
 func ParseListenerConfig(supplied *ListenerConfig) (*ListenerConfig, error) {
-	cfg := DefaultListenerConfig().Merge(supplied)
-	cfg.normalizeListenInterfaces()
-	return cfg, cfg.Validate()
+	return NormalizeListenerConfig(DefaultListenerConfig().Merge(supplied))
 }
 
 // ForwardConfig describes the daemon's TCP forwarding endpoint and service advertisement.
@@ -320,12 +343,21 @@ func DefaultIPRDConfig() *IPRDConfig {
 	}
 }
 
-// ParseConfig applies daemon defaults, normalizes interface selectors, and validates the result.
-func ParseConfig(supplied *IPRDConfig) (*IPRDConfig, error) {
-	cfg := DefaultIPRDConfig().Merge(supplied)
+// NormalizeConfig normalizes and validates a complete daemon configuration
+// without reapplying defaults. This preserves valid zero values.
+func NormalizeConfig(supplied *IPRDConfig) (*IPRDConfig, error) {
+	if supplied == nil {
+		return nil, fmt.Errorf("configuration is nil")
+	}
+	cfg := *supplied
 	cfg.normalizeListenInterfaces()
 	cfg.MDNSInterfaces = normalizeInterfaceSelectors(cfg.MDNSInterfaces)
-	return cfg, cfg.Validate()
+	return &cfg, cfg.Validate()
+}
+
+// ParseConfig applies daemon defaults, normalizes interface selectors, and validates the result.
+func ParseConfig(supplied *IPRDConfig) (*IPRDConfig, error) {
+	return NormalizeConfig(DefaultIPRDConfig().Merge(supplied))
 }
 
 func normalizeInterfaceSelectors(values []string) []string {

@@ -70,7 +70,22 @@ func updateExistingConfig(curr, target *iprdconfig.IPRDConfig) (*iprdconfig.IPRD
 		newCfg.RotateCaptureFiles = !target.RotateCaptureFiles || !curr.RotateCaptureFiles
 		log.Info(fmt.Sprintf("toggled rotate_capture_files: %v -> %v", curr.RotateCaptureFiles, newCfg.RotateCaptureFiles))
 	}
-	return iprdconfig.ParseConfig(newCfg)
+	if target.DisableSuppression {
+		newCfg.DisableSuppression = !target.DisableSuppression || !curr.DisableSuppression
+		if newCfg.DisableSuppression && newCfg.PersistSuppressed {
+			newCfg.PersistSuppressed = false
+			log.Info("updated persist_suppressed: true -> false")
+		}
+		log.Info(fmt.Sprintf("toggled disable_suppression: %v -> %v", curr.DisableSuppression, newCfg.DisableSuppression))
+	}
+	if target.PersistSuppressed && !newCfg.DisableSuppression {
+		newCfg.PersistSuppressed = !target.PersistSuppressed || !curr.PersistSuppressed
+		log.Info(fmt.Sprintf("toggled persist_suppressed: %v -> %v", curr.PersistSuppressed, newCfg.PersistSuppressed))
+	} else if target.PersistSuppressed {
+		log.Error(fmt.Errorf("persist_suppressed requires disable_suppression to be false, ignored"))
+		newCfg.PersistSuppressed = false
+	}
+	return iprdconfig.NormalizeConfig(newCfg)
 }
 
 func mergeInterfaceConfigs(curr, target []iprdconfig.InterfaceConfig) []iprdconfig.InterfaceConfig {

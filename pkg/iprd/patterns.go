@@ -106,7 +106,7 @@ func NewIPReportFromHint(hint MinerTypeHint) (IPReportModel, bool) {
 	return model(), true
 }
 
-// GoldshellIPReport represents the IP report JSON payload from Goldshell miners.
+// GoldshellIPReport represents the parsed IP report JSON payload from Goldshell miners.
 type GoldshellIPReport struct {
 	Version     string          `json:"version"`
 	IPAddress   string          `json:"ip"`
@@ -153,7 +153,7 @@ func (r *GoldshellIPReport) Parse(data []byte) error {
 	return nil
 }
 
-// AuradineIPReport represents the IP report JSON payload from Auradine miners.
+// AuradineIPReport represents the parsed IP report JSON payload from Auradine miners.
 type AuradineIPReport struct {
 	Command      string `json:"command"`
 	SerialNo     string `json:"SerialNo"`
@@ -219,7 +219,7 @@ type SealminerInterface struct {
 	AutoReboot bool   `json:"AutoReboot"`
 }
 
-// SealminerIPReport represents the IP report JSON payload from Sealminer miners.
+// SealminerIPReport represents the parsed IP report JSON payload from Sealminer miners.
 // IPAddress & MACAddress are extracted from the report.
 type SealminerIPReport struct {
 	IPAddress  string
@@ -319,13 +319,18 @@ func (r *SealminerIPReport) Parse(data []byte) error {
 var (
 	iBeLinkPayloadMagic      = []byte{0x41, 0x5a, 0x5a, 0xf0, 0x01}
 	iBeLinkHeaderSize    int = 8
-	iBelinkAddressFields int = 4
+	iBelinkAddressFields int = 5
+	iBeLinkMinFieldSize  int = 4
 )
 
+// IBeLinkIPReport represents the parsed IP report data from iBelink miners.
 type IBeLinkIPReport struct {
-	IPAddress  string
-	MACAddress string
-	Datagram   []byte
+	IPAddress      string
+	Netmask        string
+	Gateway        string
+	MACAddress     string
+	CgminerVersion string
+	Datagram       []byte
 }
 
 func (r *IBeLinkIPReport) IPAddr() string {
@@ -351,8 +356,9 @@ func (r *IBeLinkIPReport) Parse(data []byte) error {
 	var addressFields []string
 	fields := bytes.SplitSeq(data[iBeLinkHeaderSize:], []byte{0x00})
 	for field := range fields {
-		if len(field) > 0 {
-			addressFields = append(addressFields, string(field))
+		field := strings.TrimSpace(string(field))
+		if len(field) >= iBeLinkMinFieldSize {
+			addressFields = append(addressFields, field)
 		}
 	}
 	if len(addressFields) < iBelinkAddressFields {
@@ -362,10 +368,19 @@ func (r *IBeLinkIPReport) Parse(data []byte) error {
 	if report.IPAddress == "" {
 		return fmt.Errorf("invalid ip: %s", addressFields[0])
 	}
+	report.Netmask = ParseIPAddress(addressFields[1])
+	if report.Netmask == "" {
+		return fmt.Errorf("invalid netmask: %s", addressFields[1])
+	}
+	report.Gateway = ParseIPAddress(addressFields[2])
+	if report.Gateway == "" {
+		return fmt.Errorf("invalid gateway: %s", addressFields[2])
+	}
 	report.MACAddress = ParseMACAddress(addressFields[3])
 	if report.MACAddress == "" {
 		return fmt.Errorf("invalid mac: %s", addressFields[3])
 	}
+	report.CgminerVersion = addressFields[4]
 	report.Datagram = data
 	*r = report
 	return nil
