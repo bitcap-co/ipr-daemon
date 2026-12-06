@@ -56,7 +56,7 @@ func (i *IPRInterface) IsUp() bool {
 
 // IsLan returns true if the interface is marked as a LAN interface.
 // The interface's description is used to denote whether the interface is a
-// LAN interface (i.e., starts with "lan", "Lan", or "LAN").
+// LAN interface (i.e., starts with case-insensive "lan").
 func (i *IPRInterface) IsLan() bool {
 	if i.Description == "" {
 		return false
@@ -122,7 +122,7 @@ func GetInterfaceByIndex(index int) (*IPRInterface, error) {
 }
 
 // GetLANInterface returns the first IPRInterface marked as a LAN interface, if any.
-// A LAN interface is one that describes itself as a "LAN" in it's description.
+// Uses IsLan() method
 func GetLANInterface() (*IPRInterface, error) {
 	ifaces, err := GetInterfaces()
 	if err != nil {
@@ -137,7 +137,7 @@ func GetLANInterface() (*IPRInterface, error) {
 }
 
 // FindAllLANInterfaces returns a list of all detected "physical" LAN IPRInterfaces, if any.
-// NOTE: A LAN interface in this case is one that describes itself as a "LAN" in it's description OR is not a VLAN.
+// NOTE: A LAN interface in this case is if IsLan() OR is not a VLAN.
 // Returns an error if no valid LAN interfaces are found.
 func FindAllLANInterfaces() ([]*IPRInterface, error) {
 	ifaces, err := GetInterfaces()
