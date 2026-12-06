@@ -121,8 +121,9 @@ func GetInterfaceByIndex(index int) (*IPRInterface, error) {
 	return nil, errInterfaceNotFound
 }
 
-// FindLANInterface returns the first IPRInterface marked as a LAN interface, if any.
-func FindLANInterface() (*IPRInterface, error) {
+// GetLANInterface returns the first IPRInterface marked as a LAN interface, if any.
+// A LAN interface is one that describes itself as a "LAN" in it's description.
+func GetLANInterface() (*IPRInterface, error) {
 	ifaces, err := GetInterfaces()
 	if err != nil {
 		return nil, err
@@ -133,6 +134,26 @@ func FindLANInterface() (*IPRInterface, error) {
 		}
 	}
 	return nil, errInterfaceNotFound
+}
+
+// FindAllLANInterfaces returns a list of all detected "physical" LAN IPRInterfaces, if any.
+// NOTE: A LAN interface in this case is one that describes itself as a "LAN" in it's description OR is not a VLAN.
+// Returns an error if no valid LAN interfaces are found.
+func FindAllLANInterfaces() ([]*IPRInterface, error) {
+	ifaces, err := GetInterfaces()
+	if err != nil {
+		return nil, err
+	}
+	lans := make([]*IPRInterface, 0)
+	for _, iface := range ifaces {
+		if iface.IsLan() || !iface.IsVlan() {
+			lans = append(lans, &iface)
+		}
+	}
+	if len(lans) == 0 {
+		return nil, errNoValidInterfaces
+	}
+	return lans, nil
 }
 
 // GetVlanInterfaces returns a list of IPRInterfaces that are VLANs of the given parent interface name.

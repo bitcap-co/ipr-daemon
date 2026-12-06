@@ -359,7 +359,7 @@ func (l *IPRListener) setInterface() error {
 	var err error
 	switch {
 	case l.cfg.Auto:
-		iface, err = FindLANInterface()
+		iface, err = GetLANInterface()
 	case l.resolvedName != "":
 		iface, err = GetInterfaceByName(l.resolvedName)
 	default:
