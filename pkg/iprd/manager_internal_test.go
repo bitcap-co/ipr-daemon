@@ -577,9 +577,10 @@ func TestNewListenerManagerAppliesInterfaceBPFOptions(t *testing.T) {
 	}
 }
 
-func TestNewListenerManagerAutoModeCreatesOneListenerWithoutSelector(t *testing.T) {
+func TestNewListenerManagerExplicitAutoModeCreatesOneListenerWithoutSelector(t *testing.T) {
 	cfg := iprdconfig.DefaultListenerConfig()
 	cfg.Auto = true
+	cfg.AutoExplicit = true
 	manager, err := NewListenerManager(cfg, NewLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -593,9 +594,10 @@ func TestNewListenerManagerAutoModeCreatesOneListenerWithoutSelector(t *testing.
 	}
 }
 
-func TestNewListenerManagerAutoModeIgnoresExplicitSelectors(t *testing.T) {
+func TestNewListenerManagerExplicitAutoModeIgnoresExplicitSelectors(t *testing.T) {
 	cfg := iprdconfig.DefaultListenerConfig()
 	cfg.Auto = true
+	cfg.AutoExplicit = true
 	cfg.ListenInterfaces = []string{"eth1", "eth2"}
 	cfg.IgnoredDevices = []string{"global-mac"}
 	cfg.Interfaces = []iprdconfig.InterfaceConfig{{

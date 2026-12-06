@@ -56,6 +56,7 @@ func interfaceConfigSelectors(configs []InterfaceConfig) []string {
 type ListenerConfig struct {
 	Debug              bool              `toml:"debug" json:"debug"`
 	Auto               bool              `toml:"auto" json:"auto"`
+	AutoExplicit       bool              `toml:"auto_explicit" json:"auto_explicit"`
 	ListenInterfaces   []string          `toml:"listen_interfaces,omitempty" json:"listen_interfaces,omitempty"`
 	ListenInterface    string            `toml:"listen_interface,omitempty" json:"listen_interface,omitempty"` // Deprecated: use ListenInterfaces.
 	Interfaces         []InterfaceConfig `toml:"interfaces,omitempty" json:"interfaces,omitempty"`
@@ -75,6 +76,9 @@ type ListenerConfig struct {
 // An empty interface list is valid for partial configuration and config-file
 // updates; ListenerManager.Run requires at least one interface at runtime.
 func (cfg *ListenerConfig) Validate() error {
+	if cfg.AutoExplicit && !cfg.Auto {
+		return fmt.Errorf("auto_explicit requires auto mode")
+	}
 	seen := make(map[string]struct{}, len(cfg.Interfaces))
 	for i, interfaceCfg := range cfg.Interfaces {
 		selector := strings.TrimSpace(interfaceCfg.Selector)
@@ -117,6 +121,9 @@ func (cfg *ListenerConfig) Merge(target *ListenerConfig) *ListenerConfig {
 	}
 	if target.Auto {
 		result.Auto = true
+	}
+	if target.AutoExplicit {
+		result.AutoExplicit = true
 	}
 	if target.ForwardKnown {
 		result.ForwardKnown = true
@@ -220,6 +227,7 @@ func DefaultListenerConfig() *ListenerConfig {
 	return &ListenerConfig{
 		Debug:              false,
 		Auto:               false,
+		AutoExplicit:       false,
 		ListenInterfaces:   []string{},
 		ListenInterface:    "",
 		Interfaces:         []InterfaceConfig{},

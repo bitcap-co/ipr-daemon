@@ -251,17 +251,20 @@ func newManagedListeners(cfg *iprdconfig.ListenerConfig, logger Logger) []*IPRLi
 		listenerCfg.ListenInterfaces = nil
 		listenerCfg.ListenInterface = ""
 		listenerCfg.Interfaces = nil
-		// resolve available physical LAN interfaces and pin them to new listener
-		// this is done to prevent the listener from resolving the interface on its own.
-		listeners := make([]*IPRListener, 0)
-		detectedLans, err := FindAllLANInterfaces()
-		if err != nil {
-			return nil
+		if !cfg.AutoExplicit {
+			// resolve available physical LAN interfaces and pin them to new listener
+			// this is done to prevent the listener from resolving the interface on its own.
+			listeners := make([]*IPRListener, 0)
+			detectedLans, err := FindAllLANInterfaces()
+			if err != nil {
+				return nil
+			}
+			for _, lan := range detectedLans {
+				listeners = append(listeners, NewListener(&listenerCfg, logger, lan))
+			}
+			return listeners
 		}
-		for _, lan := range detectedLans {
-			listeners = append(listeners, NewListener(&listenerCfg, logger, lan))
-		}
-		return listeners
+		return []*IPRListener{NewListener(&listenerCfg, logger, nil)}
 	}
 
 	selectors := cfg.ListenInterfaces
