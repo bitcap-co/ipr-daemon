@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const ifreqDataSize = 16
+const ifReqDataSize = 16
 
 /*
 	struct ifreq {
@@ -20,6 +20,7 @@ const ifreqDataSize = 16
 			caddr_t	ifru_data;
 			...
 		} ifr_ifru;
+	};
 
 bsdIfReq represents the BSD ifreq kernel ABI structure as a 32 byte struct,
 targeting the ifru_data field. Its union is at offset 0x10 (16 bytes).
@@ -28,17 +29,18 @@ Explicit padding is used to ensure it is aligned for 32-bit and 64-bit architect
 type bsdIfReq struct {
 	Name [unix.IFNAMSIZ]byte
 	Data unsafe.Pointer
-	_    [ifreqDataSize - unsafe.Sizeof(uintptr(0))]byte
+	_    [ifReqDataSize - unsafe.Sizeof(uintptr(0))]byte
 }
 
 func getPlatformVlanConfig(ifname string) (VlanConfig, error) {
 	if ifname == "" {
-		return VlanConfig{}, fmt.Errorf("interface name empty")
+		return VlanConfig{}, fmt.Errorf("interface name is empty")
 	}
 	if len(ifname) >= unix.IFNAMSIZ {
-		return VlanConfig{}, fmt.Errorf("interface name too long")
+		return VlanConfig{}, fmt.Errorf("interface name is too long")
 	}
 
+	// open AF_INET socket for ioctl calls
 	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM, 0)
 	if err != nil {
 		return VlanConfig{}, err
@@ -47,7 +49,7 @@ func getPlatformVlanConfig(ifname string) (VlanConfig, error) {
 
 	var vlanReq bsdVlanReq
 	var ifreq bsdIfReq
-	// Create ifreq structure
+	// create ifreq request structure
 	copy(ifreq.Name[:], ifname)
 	ifreq.Data = unsafe.Pointer(&vlanReq)
 
@@ -57,16 +59,16 @@ func getPlatformVlanConfig(ifname string) (VlanConfig, error) {
 		uintptr(bsdGetVlanRequest),
 		uintptr(unsafe.Pointer(&ifreq)),
 	)
-	// Keep references to vlanReq and ifreq alive until syscall returns
+	// keep references to vlanReq and ifreq alive until syscall returns
 	runtime.KeepAlive(&vlanReq)
 	runtime.KeepAlive(&ifreq)
 
 	if errno != 0 {
-		return VlanConfig{}, errno
+		return VlanConfig{}, fmt.Errorf("ioctl failed: %w", unix.Errno(errno))
 	}
 
 	return VlanConfig{
-		Tag:    vlanReq.Tag,
 		Parent: unix.ByteSliceToString(vlanReq.Parent[:]),
+		Tag:    vlanReq.Tag,
 	}, nil
 }

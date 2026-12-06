@@ -43,20 +43,34 @@ func getWin32FriendlyName(name string) (string, error) {
 	return "", fmt.Errorf("failed to get friendly name for %s", name)
 }
 
-// GetInterfaces returns a list of available IPRInterfaces for IP report listening.
-// Returns an error if no valid interfaces found.
+// GetInterfaces returns a list of all available IPRInterfaces suitable for IP report listening.
+// Returns an error if no valid interfaces are found.
 func GetInterfaces() ([]IPRInterface, error) {
 	interfaces := make([]IPRInterface, 0)
-	// find all available system interfaces using libpcap
+
+	// find all available interfaces using libpcap.
 	devs, err := pcap.FindAllDevs()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get interfaces: %w", err)
 	}
 
 	for _, dev := range devs {
-		// anonymous function that loops through all attached addresses
-		// on dev and returns the first valid local/private IPv4 address.
-		// returns nil if no valid IPv4 address is found.
+		// resolve the "friendly" name of the interface using GetAdaptersAddresses() from win32 api
+		friendlyName, err := getWin32FriendlyName(dev.Name)
+		if err != nil {
+			continue
+		}
+		// resolve the friendly name of the interface with std net
+		netDev, err := net.InterfaceByName(friendlyName)
+		if err != nil {
+			continue
+		}
+		// skip interfaces that are not already active or don't support broadcast
+		if netDev.Flags&net.FlagRunning == 0 || netDev.Flags&net.FlagBroadcast == 0 {
+			continue
+		}
+
+		// return the first private/LAN IPv4 address on the interface
 		ipv4 := func(i pcap.Interface) net.IP {
 			for _, addr := range i.Addresses {
 				if addr.IP != nil && addr.IP.To4() != nil && addr.IP.IsPrivate() {
@@ -65,25 +79,13 @@ func GetInterfaces() ([]IPRInterface, error) {
 			}
 			return nil
 		}(dev)
-		// if no valid IPv4 address is found, skip this interface.
+		// skip interfaces that don't have a private/LAN IPv4 address
 		if ipv4 == nil {
 			continue
 		}
-		// pcap.FindAllDevs() returns the full kernel device path on windows (e.g. "\\Device\\NPF_{GUID}")
-		// which std net requires the friendly name to resolve the interface.
-		friendlyName, err := getWin32FriendlyName(dev.Name)
-		if err != nil {
-			continue
-		}
-		// get net device information from net std lib
-		netDev, err := net.InterfaceByName(friendlyName)
-		if err != nil {
-			continue
-		}
-		// ensure required flags are set (RUNNING/LOWER_UP, BROADCAST)
-		if netDev.Flags&net.FlagRunning == 0 || netDev.Flags&net.FlagBroadcast == 0 {
-			continue
-		}
+
+		// FIXME: get platform-specific VLAN configuration
+		vlan := VlanConfig{}
 
 		interfaces = append(interfaces, IPRInterface{
 			Index:        netDev.Index,
@@ -93,7 +95,7 @@ func GetInterfaces() ([]IPRInterface, error) {
 			IPv4:         ipv4,
 			HardwareAddr: netDev.HardwareAddr,
 			Flags:        netDev.Flags,
-			Vlan:         VlanConfig{},
+			Vlan:         vlan,
 		})
 	}
 	if len(interfaces) == 0 {

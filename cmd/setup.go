@@ -438,7 +438,7 @@ func (p *setupPrompter) selectInterfaces(interfaces []iprd.IPRInterface, current
 func defaultForwardBind(auto bool, selectors []string, interfaces []iprd.IPRInterface) string {
 	if auto {
 		for _, iface := range interfaces {
-			if iface.IsLAN() {
+			if iface.IsLan() {
 				return iface.IPAddr()
 			}
 		}
@@ -454,7 +454,7 @@ func defaultForwardBind(auto bool, selectors []string, interfaces []iprd.IPRInte
 			if firstAddress == "" {
 				firstAddress = iface.IPAddr()
 			}
-			if iface.IsLAN() {
+			if iface.IsLan() {
 				return iface.IPAddr()
 			}
 			break

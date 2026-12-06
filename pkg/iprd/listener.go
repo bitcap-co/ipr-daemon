@@ -187,7 +187,7 @@ func (l *IPRListener) setupHandle() error {
 	}
 	l.telemetry.setInterface(interfaceName)
 
-	if err = l.setupBPF(l.iface.NetworkPrefix()); err != nil {
+	if err = l.setupBPF(l.iface.Network()); err != nil {
 		return err
 	}
 	return nil
