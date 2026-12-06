@@ -72,6 +72,19 @@ func TestUpdateExistingConfigMergesMDNSInterfaces(t *testing.T) {
 	}
 }
 
+func TestUpdateExistingConfigDisablingAutoClearsAutoExplicit(t *testing.T) {
+	curr := iprdconfig.DefaultIPRDConfig()
+	curr.Auto, curr.AutoExplicit = true, true
+	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{Auto: true}}
+	got, err := updateExistingConfig(curr, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Auto || got.AutoExplicit {
+		t.Fatalf("auto/auto_explicit = %v/%v, want false/false", got.Auto, got.AutoExplicit)
+	}
+}
+
 func TestUpdateExistingConfigAutoModeDoesNotRequireInterface(t *testing.T) {
 	curr := iprdconfig.DefaultIPRDConfig()
 	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{Auto: true}}

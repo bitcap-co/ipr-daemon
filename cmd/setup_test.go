@@ -179,6 +179,52 @@ func TestRunSetupEditsExistingConfigurationWithExplicitFalseValues(t *testing.T)
 	}
 }
 
+func TestRunSetupChangesCaptureMode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		startExplicit bool
+		choice        string
+		wantAuto      bool
+		wantExplicit  bool
+	}{
+		{"select explicit auto", false, "3", true, true},
+		{"keep explicit auto", true, "", true, true},
+		{"switch to regular auto", true, "2", true, false},
+		{"switch to manual", true, "1\n1", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "iprd.toml")
+			cfg := iprdconfig.DefaultIPRDConfig()
+			cfg.Auto = tc.startExplicit
+			cfg.AutoExplicit = tc.startExplicit
+			if !cfg.Auto {
+				cfg.ListenInterfaces = []string{"eth0"}
+			}
+			if err := iprdconfig.WriteIPRDConfigToFile(cfg, path); err != nil {
+				t.Fatal(err)
+			}
+			input := strings.Join([]string{tc.choice, "", "", "n", "n", "y", "n", "n", "n", ""}, "\n") + "\n"
+			var output bytes.Buffer
+			err := runSetup(strings.NewReader(input), &output, path, func() ([]iprd.IPRInterface, error) {
+				return []iprd.IPRInterface{{Index: 1, Name: "eth0", IPv4: net.ParseIP("192.168.1.20")}}, nil
+			})
+			if err != nil {
+				t.Fatalf("runSetup: %v\n%s", err, output.String())
+			}
+			got, err := iprdconfig.NewIPRDConfigFromFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Auto != tc.wantAuto || got.AutoExplicit != tc.wantExplicit {
+				t.Errorf("auto/auto_explicit = %v/%v, want %v/%v", got.Auto, got.AutoExplicit, tc.wantAuto, tc.wantExplicit)
+			}
+			if tc.wantAuto && (len(got.ListenInterfaces) != 0 || got.ListenInterface != "" || len(got.Interfaces) != 0) {
+				t.Error("automatic mode retained manual selectors")
+			}
+		})
+	}
+}
+
 func TestSetupPathsUsePlatformSystemDirectories(t *testing.T) {
 	tests := map[string]struct {
 		config  string

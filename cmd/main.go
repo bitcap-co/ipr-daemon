@@ -33,7 +33,8 @@ var (
 	flStatus             = flag.Bool("status", false, "Queries health/status of a running daemon and exits.\nDefaults to local daemon, use -b, -p, -c flags to specify a remote endpoint.")
 	flStatusJSON         = flag.Bool("status-json", false, "Queries health/status of a running daemon and prints as JSON.")
 	flDebug              = flag.Bool("d", false, "Switch to enable packet debugging output.")
-	flAuto               = flag.Bool("a", false, "Switch to use the defined LAN interface for listening (OPNSense/pfSense). Overrides -i flag.")
+	flAuto               = flag.Bool("a", false, "Switch to automatically resolve all physical LAN interfaces for listening at runtime. Overrides -i flag.")
+	flAutoExplicit       = flag.Bool("explicit", false, "Switch to only resolve the first explicitly denoted LAN interface by it's description. Exclusive to auto mode.")
 	flInterfaces         = make(iprdconfig.FlagInterface)
 	flForwardKnown       = flag.Bool("known", false, "Switch to only forward IP reports from known miner types over TCP broadcast stream.\nUnknown IP reports are logged but not forwarded.")
 	flNoRootNetwork      = flag.Bool("no-root-network", false, "Switch to remove interface network from BPF filter. Must add additional network inclusion(s) via -add-network flag.\n(Global: applies to all interface selectors.)")
@@ -115,6 +116,7 @@ func main() {
 		ListenerConfig: iprdconfig.ListenerConfig{
 			Debug:            *flDebug,
 			Auto:             *flAuto,
+			AutoExplicit:     *flAutoExplicit,
 			ListenInterfaces: listenInterfaces,
 			// Keep the first selector available through the legacy singular field.
 			ListenInterface:    listenInterface,
