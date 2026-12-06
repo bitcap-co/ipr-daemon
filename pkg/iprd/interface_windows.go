@@ -74,7 +74,7 @@ func GetInterfaces() ([]IPRInterface, error) {
 		ipv4 := func(i pcap.Interface) net.IP {
 			for _, addr := range i.Addresses {
 				if addr.IP != nil && addr.IP.To4() != nil && addr.IP.IsPrivate() {
-					return addr.IP
+					return addr.IP.To4()
 				}
 			}
 			return nil

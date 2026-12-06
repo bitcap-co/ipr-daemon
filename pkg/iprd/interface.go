@@ -46,7 +46,7 @@ func (i *IPRInterface) MACAddr() string {
 
 // Network returns the leading two octets of the IPv4 address.
 func (i *IPRInterface) Network() string {
-	return i.IPv4[0:2].String()
+	return fmt.Sprintf("%d.%d", i.IPv4[0], i.IPv4[1])
 }
 
 // IsUp returns true if the interface is marked as UP.
