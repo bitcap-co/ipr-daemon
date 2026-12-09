@@ -577,20 +577,45 @@ func TestNewListenerManagerAppliesInterfaceBPFOptions(t *testing.T) {
 	}
 }
 
-func TestNewListenerManagerExplicitAutoModeCreatesOneListenerWithoutSelector(t *testing.T) {
-	cfg := iprdconfig.DefaultListenerConfig()
-	cfg.Auto = true
-	cfg.AutoExplicit = true
-	manager, err := NewListenerManager(cfg, NewLogger())
-	if err != nil {
-		t.Fatal(err)
+func TestAutoListenersPinnedToSelectedInterfaces(t *testing.T) {
+	discover := func() ([]IPRInterface, error) {
+		return []IPRInterface{
+			{Name: "eth0"},
+			{Name: "eth1", Description: "LAN"},
+			{Name: "eth1.2", Description: "LAN2", Vlan: VlanConfig{Parent: "eth1", Tag: 2}},
+			{Name: "eth0.3", Vlan: VlanConfig{Parent: "eth0", Tag: 3}},
+			{Name: "eth1.4", Vlan: VlanConfig{Parent: "eth1", Tag: 4}},
+			{Name: "other.5", Vlan: VlanConfig{Parent: "other", Tag: 5}},
+		}, nil
 	}
-
-	if len(manager.listeners) != 1 {
-		t.Fatalf("listener count = %d, want 1", len(manager.listeners))
-	}
-	if !manager.listeners[0].cfg.Auto {
-		t.Fatal("auto listener does not have auto mode enabled")
+	for _, tc := range []struct {
+		name            string
+		explicit, vlans bool
+		want            []string
+	}{
+		{"all", false, false, []string{"eth0", "eth1", "eth1.2"}},
+		{"all plus VLANs", false, true, []string{"eth0", "eth1", "eth1.2", "eth0.3", "eth1.4"}},
+		{"explicit", true, false, []string{"eth1"}},
+		{"explicit plus VLANs", true, true, []string{"eth1", "eth1.2", "eth1.4"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := iprdconfig.DefaultListenerConfig()
+			cfg.Auto, cfg.AutoExplicit, cfg.AutoIncludeVLANs = true, tc.explicit, tc.vlans
+			listeners, err := newManagedListeners(cfg, NewLogger(), discover)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, listener := range listeners {
+				if !listener.ifacePinned {
+					t.Fatal("auto listener has no pinned interface")
+				}
+				names = append(names, listener.iface.Name)
+			}
+			if !reflect.DeepEqual(names, tc.want) {
+				t.Errorf("listeners = %v, want %v", names, tc.want)
+			}
+		})
 	}
 }
 
@@ -604,15 +629,17 @@ func TestNewListenerManagerExplicitAutoModeIgnoresExplicitSelectors(t *testing.T
 		Selector:       "eth1",
 		IgnoredDevices: []string{"interface-mac"},
 	}}
-	manager, err := NewListenerManager(cfg, NewLogger())
+	listeners, err := newManagedListeners(cfg, NewLogger(), func() ([]IPRInterface, error) {
+		return []IPRInterface{{Name: "eth1", Description: "LAN"}}, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if len(manager.listeners) != 1 {
-		t.Fatalf("listener count = %d, want 1", len(manager.listeners))
+	if len(listeners) != 1 {
+		t.Fatalf("listener count = %d, want 1", len(listeners))
 	}
-	listenerCfg := manager.listeners[0].cfg
+	listenerCfg := listeners[0].cfg
 	if listenerCfg.ListenInterface != "" || len(listenerCfg.ListenInterfaces) != 0 {
 		t.Fatalf("auto listener retained explicit selectors: %#v", listenerCfg.ListenInterfaces)
 	}

@@ -128,12 +128,11 @@ func GetLANInterface() (*IPRInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, iface := range ifaces {
-		if iface.IsLan() {
-			return &iface, nil
-		}
+	lans, err := selectLANInterfaces(ifaces, true)
+	if err != nil {
+		return nil, err
 	}
-	return nil, errInterfaceNotFound
+	return lans[0], nil
 }
 
 // FindAllLANInterfaces returns a list of all detected "physical" LAN IPRInterfaces, if any.
@@ -144,20 +143,31 @@ func FindAllLANInterfaces() ([]*IPRInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	lans := make([]*IPRInterface, 0)
-	for _, iface := range ifaces {
-		if iface.IsLan() || !iface.IsVlan() {
-			lans = append(lans, &iface)
+	return selectLANInterfaces(ifaces, false)
+}
+
+func selectLANInterfaces(ifaces []IPRInterface, explicit bool) ([]*IPRInterface, error) {
+	var lans []*IPRInterface
+	for i := range ifaces {
+		iface := &ifaces[i]
+		if iface.IsLan() || (!explicit && !iface.IsVlan()) {
+			lans = append(lans, iface)
+			if explicit {
+				break
+			}
 		}
 	}
 	if len(lans) == 0 {
+		if explicit {
+			return nil, errInterfaceNotFound
+		}
 		return nil, errNoValidInterfaces
 	}
 	return lans, nil
 }
 
 // GetVlanInterfaces returns a list of IPRInterfaces that are VLANs of the given parent interface name.
-// Returns an empty list if no VLANs are found.
+// Returns an error if no valid VLANs are found.
 func GetVlanInterfaces(name string) ([]*IPRInterface, error) {
 	if name == "" {
 		return nil, errInvalidInterfaceName
@@ -171,6 +181,9 @@ func GetVlanInterfaces(name string) ([]*IPRInterface, error) {
 		if iface.IsVlanOf(name) {
 			vlans = append(vlans, &iface)
 		}
+	}
+	if len(vlans) == 0 {
+		return nil, errNoValidInterfaces
 	}
 	return vlans, nil
 }
