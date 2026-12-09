@@ -187,7 +187,7 @@ func (l *IPRListener) setupHandle() error {
 	}
 	l.telemetry.setInterface(interfaceName)
 
-	if err = l.setupBPF(l.iface.NetworkPrefix()); err != nil {
+	if err = l.setupBPF(l.iface.Network()); err != nil {
 		return err
 	}
 	return nil
@@ -359,7 +359,7 @@ func (l *IPRListener) setInterface() error {
 	var err error
 	switch {
 	case l.cfg.Auto:
-		iface, err = FindLANInterface()
+		iface, err = GetLANInterface()
 	case l.resolvedName != "":
 		iface, err = GetInterfaceByName(l.resolvedName)
 	default:

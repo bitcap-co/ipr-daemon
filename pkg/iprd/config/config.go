@@ -56,7 +56,9 @@ func interfaceConfigSelectors(configs []InterfaceConfig) []string {
 type ListenerConfig struct {
 	Debug              bool              `toml:"debug" json:"debug"`
 	Auto               bool              `toml:"auto" json:"auto"`
-	ListenInterfaces   []string          `toml:"listen_interfaces,omitempty" json:"listen_interfaces,omitempty"`
+	AutoExplicit       bool              `toml:"auto_explicit" json:"auto_explicit"`
+	AutoIncludeVLANs   bool              `toml:"auto_include_vlans" json:"auto_include_vlans"`
+	ListenInterfaces   []string          `toml:"listen_interfaces" json:"listen_interfaces,omitempty"`
 	ListenInterface    string            `toml:"listen_interface,omitempty" json:"listen_interface,omitempty"` // Deprecated: use ListenInterfaces.
 	Interfaces         []InterfaceConfig `toml:"interfaces,omitempty" json:"interfaces,omitempty"`
 	ForwardKnown       bool              `toml:"forward_known" json:"forward_known"`
@@ -75,6 +77,12 @@ type ListenerConfig struct {
 // An empty interface list is valid for partial configuration and config-file
 // updates; ListenerManager.Run requires at least one interface at runtime.
 func (cfg *ListenerConfig) Validate() error {
+	if cfg.AutoExplicit && !cfg.Auto {
+		return fmt.Errorf("auto_explicit requires auto mode")
+	}
+	if cfg.AutoIncludeVLANs && !cfg.Auto {
+		return fmt.Errorf("auto_include_vlans requires auto mode")
+	}
 	seen := make(map[string]struct{}, len(cfg.Interfaces))
 	for i, interfaceCfg := range cfg.Interfaces {
 		selector := strings.TrimSpace(interfaceCfg.Selector)
@@ -117,6 +125,12 @@ func (cfg *ListenerConfig) Merge(target *ListenerConfig) *ListenerConfig {
 	}
 	if target.Auto {
 		result.Auto = true
+	}
+	if target.AutoExplicit {
+		result.AutoExplicit = true
+	}
+	if target.AutoIncludeVLANs {
+		result.AutoIncludeVLANs = true
 	}
 	if target.ForwardKnown {
 		result.ForwardKnown = true
@@ -220,6 +234,8 @@ func DefaultListenerConfig() *ListenerConfig {
 	return &ListenerConfig{
 		Debug:              false,
 		Auto:               false,
+		AutoExplicit:       false,
+		AutoIncludeVLANs:   false,
 		ListenInterfaces:   []string{},
 		ListenInterface:    "",
 		Interfaces:         []InterfaceConfig{},
@@ -258,7 +274,7 @@ type ForwardConfig struct {
 	Bind           string   `toml:"forward_bind" json:"forward_bind"`
 	Port           int      `toml:"forward_port" json:"forward_port"`
 	MDNS           bool     `toml:"mdns" json:"mdns"`
-	MDNSInterfaces []string `toml:"mdns_interfaces,omitempty" json:"mdns_interfaces,omitempty"`
+	MDNSInterfaces []string `toml:"mdns_interfaces" json:"mdns_interfaces,omitempty"`
 }
 
 // Validate returns an error if ForwardConfig contains invalid endpoint values.

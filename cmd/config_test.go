@@ -72,6 +72,46 @@ func TestUpdateExistingConfigMergesMDNSInterfaces(t *testing.T) {
 	}
 }
 
+func TestUpdateExistingConfigAutoIncludeVLANs(t *testing.T) {
+	for _, tc := range []struct {
+		name                                            string
+		auto, vlans, toggleAuto, toggleVLANs, wantVLANs bool
+	}{
+		{"enable both", false, false, true, true, true},
+		{"enable VLANs", true, false, false, true, true},
+		{"disable VLANs", true, true, false, true, false},
+		{"keep VLANs", true, true, false, false, true},
+		{"disable auto clears VLANs", true, true, true, false, false},
+		{"ignore VLANs in manual mode", false, false, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			curr := iprdconfig.DefaultIPRDConfig()
+			curr.Auto, curr.AutoIncludeVLANs = tc.auto, tc.vlans
+			target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{Auto: tc.toggleAuto, AutoIncludeVLANs: tc.toggleVLANs}}
+			got, err := updateExistingConfig(curr, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AutoIncludeVLANs != tc.wantVLANs {
+				t.Errorf("auto_include_vlans = %v, want %v", got.AutoIncludeVLANs, tc.wantVLANs)
+			}
+		})
+	}
+}
+
+func TestUpdateExistingConfigDisablingAutoClearsAutoExplicit(t *testing.T) {
+	curr := iprdconfig.DefaultIPRDConfig()
+	curr.Auto, curr.AutoExplicit = true, true
+	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{Auto: true}}
+	got, err := updateExistingConfig(curr, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Auto || got.AutoExplicit {
+		t.Fatalf("auto/auto_explicit = %v/%v, want false/false", got.Auto, got.AutoExplicit)
+	}
+}
+
 func TestUpdateExistingConfigAutoModeDoesNotRequireInterface(t *testing.T) {
 	curr := iprdconfig.DefaultIPRDConfig()
 	target := &iprdconfig.IPRDConfig{ListenerConfig: iprdconfig.ListenerConfig{Auto: true}}

@@ -48,6 +48,16 @@ func WriteIPRDConfigToFile(supplied *IPRDConfig, filePath string) error {
 	// only as a compatibility bridge for legacy callers.
 	output := *cfg
 	output.ListenInterface = ""
+	// TOML skips nil slices. Keep unset global filters visible as editable arrays.
+	if output.IgnoredDevices == nil {
+		output.IgnoredDevices = []string{}
+	}
+	if output.NetworkInclusions == nil {
+		output.NetworkInclusions = []string{}
+	}
+	if output.NetworkExclusions == nil {
+		output.NetworkExclusions = []string{}
+	}
 	encoder := toml.NewEncoder(file)
 	err = encoder.Encode(&output)
 	if err != nil {

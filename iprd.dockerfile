@@ -18,9 +18,15 @@ COPY --from=builder /usr/local/bin/iprd /usr/local/bin/
 RUN cat <<EOF > /home/iprd.toml
 # debug is a switch to enable packet debugging output.
 debug = false
-# auto is a switch to find and use the defined LAN interface for listening (OPNSense/pfSense).
+# auto is a switch to find and use all non-VLAN and explicit LAN interfaces at runtime.
 # overrides listen_interfaces.
 auto = false
+# auto_explicit is a switch to only resolve the first explicitly marked LAN interface
+# by it's description for auto mode. (aimed for OPNsense/pfSense).
+auto_explicit = false
+# Also listen on configured VLAN interfaces of the automatically selected interfaces.
+# Requires auto = true; works with or without auto_explicit.
+auto_include_vlans = false
 # listen_interfaces contains the names or indexes of interfaces for listen/capture.
 # At least one interface must be configured unless auto is enabled.
 listen_interfaces = []
@@ -45,14 +51,14 @@ no_root_network = false
 # Packets outside of these ports are dropped and not logged or captured.
 filter_known_ports = false
 # ignored_devices is a list of MAC addresses to exclude in BPF filter.
-ignored_devices = [""]
+ignored_devices = []
 # network_inclusions is a list of networks to append in BPF filter.
 # networks are IPv4 network numbers that can be written as
 # dotted quad (192.168.1.0), triple (192.168.1), pair (192.168) or a single number (10).
-network_inclusions = [""]
+network_inclusions = []
 # network_exclusions is a list of networks to additionally exclude in BPF filter.
 # these get appended after network_inclusions.
-network_exclusions = [""]
+network_exclusions = []
 # disable_suppression is a switch to disable automatic suppression of unrecognized/unknown network traffic.
 # when disabled, unrecognized traffic is not suppressed and will be logged/captured as normal.
 disable_suppression = false

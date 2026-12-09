@@ -49,7 +49,7 @@ func TestInterfaceIsLAN(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.Name, func(t *testing.T) {
 			iface, _ := makeIPRInterface("eth0", test.IfaceDesc, "192.168.1.1", "aa:bb:cc:dd:ee:ff", 0)
-			got := iface.IsLAN()
+			got := iface.IsLan()
 			if got != test.Want {
 				t.Errorf("got %t, want %t", got, test.Want)
 			}

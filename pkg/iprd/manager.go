@@ -76,7 +76,7 @@ type ListenerManager struct {
 }
 
 // NewListenerManager returns a manager with one listener per configured
-// interface. Auto mode creates one listener and ignores explicit selectors.
+// interface. Auto mode pins listeners to the discovered interfaces instead.
 func NewListenerManager(cfg *iprdconfig.ListenerConfig, logger Logger) (*ListenerManager, error) {
 	if cfg == nil {
 		cfg = iprdconfig.DefaultListenerConfig()
@@ -95,10 +95,14 @@ func NewListenerManager(cfg *iprdconfig.ListenerConfig, logger Logger) (*Listene
 		suppression = newSuppressionStore()
 	}
 	cfg = managerCfg
+	listeners, err := newManagedListeners(cfg, logger, GetInterfaces)
+	if err != nil {
+		return nil, fmt.Errorf("discover capture interfaces: %w", err)
+	}
 	return &ListenerManager{
 		cfg:         cfg,
 		log:         logger,
-		listeners:   newManagedListeners(cfg, logger),
+		listeners:   listeners,
 		processor:   NewPacketProcessor(nil),
 		capture:     capture,
 		reports:     make(chan *IPReportPacket, 256),
@@ -245,13 +249,37 @@ func (m *ListenerManager) Run(ctx context.Context) error {
 	return finalErr
 }
 
-func newManagedListeners(cfg *iprdconfig.ListenerConfig, logger Logger) []*IPRListener {
+func newManagedListeners(cfg *iprdconfig.ListenerConfig, logger Logger, discover func() ([]IPRInterface, error)) ([]*IPRListener, error) {
 	if cfg.Auto {
 		listenerCfg := *cfg
 		listenerCfg.ListenInterfaces = nil
 		listenerCfg.ListenInterface = ""
 		listenerCfg.Interfaces = nil
-		return []*IPRListener{NewListener(&listenerCfg, logger, nil)}
+		ifaces, err := discover()
+		if err != nil {
+			return nil, err
+		}
+		selected, err := selectLANInterfaces(ifaces, cfg.AutoExplicit)
+		if err != nil {
+			return nil, err
+		}
+		if cfg.AutoIncludeVLANs {
+			parents := make(map[string]bool, len(selected))
+			for _, iface := range selected {
+				parents[iface.Name] = true
+			}
+			for i := range ifaces {
+				iface := &ifaces[i]
+				if iface.IsVlan() && parents[iface.Vlan.Parent] && !parents[iface.Name] {
+					selected = append(selected, iface)
+				}
+			}
+		}
+		listeners := make([]*IPRListener, 0, len(selected))
+		for _, iface := range selected {
+			listeners = append(listeners, NewListener(&listenerCfg, logger, iface))
+		}
+		return listeners, nil
 	}
 
 	selectors := cfg.ListenInterfaces
@@ -268,7 +296,7 @@ func newManagedListeners(cfg *iprdconfig.ListenerConfig, logger Logger) []*IPRLi
 		listenerCfg.NetworkExclusions = bpfCfg.NetworkExclusions
 		listeners = append(listeners, NewListener(&listenerCfg, logger, nil))
 	}
-	return listeners
+	return listeners, nil
 }
 
 func forwardCapturedPackets(ctx context.Context, packets <-chan CapturedPacket, captures chan<- CapturedPacket) {

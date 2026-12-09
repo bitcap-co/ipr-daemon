@@ -199,21 +199,31 @@ func (p *setupPrompter) configure(cfg *iprdconfig.IPRDConfig, getInterfaces setu
 	modeDefault := 1
 	if cfg.Auto {
 		modeDefault = 2
+		if cfg.AutoExplicit {
+			modeDefault = 3
+		}
 	}
 	fmt.Fprintln(p.out, "Capture interface mode:")
 	fmt.Fprintln(p.out, "  1) Choose one or more interfaces")
-	fmt.Fprintln(p.out, "  2) Automatically find the LAN interface (OPNsense/pfSense)")
-	mode, err := p.choice("Choice", modeDefault, 1, 2)
+	fmt.Fprintln(p.out, "  2) Automatically select all non-VLAN interfaces and any interface marked as LAN")
+	fmt.Fprintln(p.out, "  3) Automatically select only the first interface marked as LAN (OPNsense/pfSense)")
+	mode, err := p.choice("Choice", modeDefault, 1, 3)
 	if err != nil {
 		return err
 	}
 
-	if mode == 2 {
-		cfg.Auto = true
+	cfg.Auto = mode != 1
+	cfg.AutoExplicit = mode == 3
+	if cfg.Auto {
+		cfg.AutoIncludeVLANs, err = p.yesNo("Listen on configured VLANs of the resolved LAN interface(s)?", cfg.AutoIncludeVLANs)
+		if err != nil {
+			return err
+		}
 		cfg.ListenInterfaces = nil
 		cfg.ListenInterface = ""
 		cfg.Interfaces = nil
 	} else {
+		cfg.AutoIncludeVLANs = false
 		if interfaceErr != nil {
 			return fmt.Errorf("list capture interfaces: %w", interfaceErr)
 		}
@@ -221,7 +231,6 @@ func (p *setupPrompter) configure(cfg *iprdconfig.IPRDConfig, getInterfaces setu
 		if err != nil {
 			return err
 		}
-		cfg.Auto = false
 		cfg.ListenInterfaces = selectors
 		cfg.ListenInterface = selectors[0]
 		cfg.Interfaces = selectedInterfaceConfigs(cfg.Interfaces, selectors, interfaces)
@@ -438,7 +447,7 @@ func (p *setupPrompter) selectInterfaces(interfaces []iprd.IPRInterface, current
 func defaultForwardBind(auto bool, selectors []string, interfaces []iprd.IPRInterface) string {
 	if auto {
 		for _, iface := range interfaces {
-			if iface.IsLAN() {
+			if iface.IsLan() {
 				return iface.IPAddr()
 			}
 		}
@@ -454,7 +463,7 @@ func defaultForwardBind(auto bool, selectors []string, interfaces []iprd.IPRInte
 			if firstAddress == "" {
 				firstAddress = iface.IPAddr()
 			}
-			if iface.IsLAN() {
+			if iface.IsLan() {
 				return iface.IPAddr()
 			}
 			break
@@ -478,10 +487,16 @@ func isExplicitForwardBind(bind string) bool {
 func (p *setupPrompter) printSummary(cfg *iprdconfig.IPRDConfig) {
 	fmt.Fprintln(p.out)
 	fmt.Fprintln(p.out, "Configuration summary")
-	if cfg.Auto {
-		fmt.Fprintln(p.out, "  Capture mode:          Automatic LAN interface")
-	} else {
+	switch {
+	case cfg.AutoExplicit:
+		fmt.Fprintln(p.out, "  Capture mode:          Automatic (first interface marked as LAN)")
+	case cfg.Auto:
+		fmt.Fprintln(p.out, "  Capture mode:          Automatic (all non-VLAN and LAN-marked interfaces)")
+	default:
 		fmt.Fprintf(p.out, "  Interfaces:            %s\n", strings.Join(cfg.ListenInterfaces, ", "))
+	}
+	if cfg.Auto {
+		fmt.Fprintf(p.out, "  Include VLANs:         %s\n", enabledText(cfg.AutoIncludeVLANs))
 	}
 	bind := cfg.Bind
 	if bind == "" {

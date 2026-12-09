@@ -130,6 +130,7 @@ func TestRunSetupEditsExistingConfigurationWithExplicitFalseValues(t *testing.T)
 	destination := filepath.Join(t.TempDir(), "iprd.toml")
 	cfg := iprdconfig.DefaultIPRDConfig()
 	cfg.Auto = true
+	cfg.AutoIncludeVLANs = true
 	cfg.MDNS = true
 	cfg.CaptureFile = "/tmp/old.pcapng"
 	cfg.RotateCaptureFiles = true
@@ -143,6 +144,7 @@ func TestRunSetupEditsExistingConfigurationWithExplicitFalseValues(t *testing.T)
 
 	input := strings.Join([]string{
 		"",
+		"n", // disable VLAN inclusion
 		"",
 		"",
 		"n",
@@ -168,6 +170,9 @@ func TestRunSetupEditsExistingConfigurationWithExplicitFalseValues(t *testing.T)
 	if !updated.Auto {
 		t.Fatal("updated config disabled auto mode")
 	}
+	if updated.AutoIncludeVLANs {
+		t.Fatal("updated config did not disable VLAN inclusion")
+	}
 	if updated.MDNS || updated.CaptureFile != "" || updated.RotateCaptureFiles {
 		t.Fatalf("optional services were not disabled: %#v", updated)
 	}
@@ -176,6 +181,57 @@ func TestRunSetupEditsExistingConfigurationWithExplicitFalseValues(t *testing.T)
 	}
 	if updated.NoRootNetwork || len(updated.NetworkInclusions) > 0 {
 		t.Fatalf("advanced BPF config was not cleared: no root %v, inclusions %v", updated.NoRootNetwork, updated.NetworkInclusions)
+	}
+}
+
+func TestRunSetupChangesCaptureMode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		startExplicit bool
+		choice        string
+		wantAuto      bool
+		wantExplicit  bool
+		wantVLANs     bool
+	}{
+		{"select explicit auto", false, "3\ny", true, true, true},
+		{"keep explicit auto", true, "\n", true, true, true},
+		{"switch to regular auto", true, "2\n", true, false, true},
+		{"switch to manual", true, "1\n1", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "iprd.toml")
+			cfg := iprdconfig.DefaultIPRDConfig()
+			cfg.Auto = tc.startExplicit
+			cfg.AutoExplicit = tc.startExplicit
+			cfg.AutoIncludeVLANs = tc.startExplicit
+			if !cfg.Auto {
+				cfg.ListenInterfaces = []string{"eth0"}
+			}
+			if err := iprdconfig.WriteIPRDConfigToFile(cfg, path); err != nil {
+				t.Fatal(err)
+			}
+			input := strings.Join([]string{tc.choice, "", "", "n", "n", "y", "n", "n", "n", ""}, "\n") + "\n"
+			var output bytes.Buffer
+			err := runSetup(strings.NewReader(input), &output, path, func() ([]iprd.IPRInterface, error) {
+				return []iprd.IPRInterface{{Index: 1, Name: "eth0", IPv4: net.ParseIP("192.168.1.20")}}, nil
+			})
+			if err != nil {
+				t.Fatalf("runSetup: %v\n%s", err, output.String())
+			}
+			got, err := iprdconfig.NewIPRDConfigFromFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Auto != tc.wantAuto || got.AutoExplicit != tc.wantExplicit {
+				t.Errorf("auto/auto_explicit = %v/%v, want %v/%v", got.Auto, got.AutoExplicit, tc.wantAuto, tc.wantExplicit)
+			}
+			if got.AutoIncludeVLANs != tc.wantVLANs {
+				t.Errorf("auto_include_vlans = %v, want %v", got.AutoIncludeVLANs, tc.wantVLANs)
+			}
+			if tc.wantAuto && (len(got.ListenInterfaces) != 0 || got.ListenInterface != "" || len(got.Interfaces) != 0) {
+				t.Error("automatic mode retained manual selectors")
+			}
+		})
 	}
 }
 
@@ -261,6 +317,7 @@ func TestWriteDestinationRepromptsForMissingDirectory(t *testing.T) {
 func TestRunSetupCanCancelWithoutWriting(t *testing.T) {
 	input := strings.Join([]string{
 		"2",
+		"", // keep VLAN inclusion disabled
 		"",
 		"",
 		"n",
