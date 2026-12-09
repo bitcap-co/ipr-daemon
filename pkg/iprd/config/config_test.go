@@ -300,6 +300,24 @@ listen_interfaces = ["eth0", "eth1"]
 	}
 }
 
+func TestWriteConfigIncludesEmptyLists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "iprdconfig.toml")
+	// A fresh -w invocation supplies nil slices for unset flags.
+	cfg := &iprdconfig.IPRDConfig{ForwardConfig: *iprdconfig.DefaultForwardConfig()}
+	if err := iprdconfig.WriteIPRDConfigToFile(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"listen_interfaces", "ignored_devices", "network_inclusions", "network_exclusions", "mdns_interfaces"} {
+		if !strings.Contains(string(data), key+" = []\n") {
+			t.Errorf("missing empty array for %s in:\n%s", key, data)
+		}
+	}
+}
+
 func TestWriteConfigUsesPluralListenInterfaces(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "iprdconfig.toml")
 	cfg := iprdconfig.DefaultIPRDConfig()

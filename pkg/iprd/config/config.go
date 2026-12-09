@@ -58,7 +58,7 @@ type ListenerConfig struct {
 	Auto               bool              `toml:"auto" json:"auto"`
 	AutoExplicit       bool              `toml:"auto_explicit" json:"auto_explicit"`
 	AutoIncludeVLANs   bool              `toml:"auto_include_vlans" json:"auto_include_vlans"`
-	ListenInterfaces   []string          `toml:"listen_interfaces,omitempty" json:"listen_interfaces,omitempty"`
+	ListenInterfaces   []string          `toml:"listen_interfaces" json:"listen_interfaces,omitempty"`
 	ListenInterface    string            `toml:"listen_interface,omitempty" json:"listen_interface,omitempty"` // Deprecated: use ListenInterfaces.
 	Interfaces         []InterfaceConfig `toml:"interfaces,omitempty" json:"interfaces,omitempty"`
 	ForwardKnown       bool              `toml:"forward_known" json:"forward_known"`
