@@ -32,7 +32,13 @@ override it.
 In guided setup, choice 2 (`auto = true`, or `-a` on the CLI) selects all detected
 non-VLAN interfaces as well as any interface marked as LAN. To keep the older
 behavior, select choice 3 (`auto = true` and `auto_explicit = true`, or
-`-a -explicit`): only the first interface whose description marks it as LAN is used.
+`-a -explicit`): only the first interface whose description marks it as LAN is selected.
+
+Both automatic modes offer to also listen on configured VLAN interfaces of the
+selected interfaces. This is off by default. Use `-a -include-vlans` (optionally
+with `-explicit`), or set `auto_include_vlans = true` alongside `auto = true` in TOML.
+When updating an existing auto-mode config, `iprd -w config.toml -include-vlans`
+toggles VLAN inclusion. Turning off auto mode clears the setting.
 
 ### Finding interfaces
 

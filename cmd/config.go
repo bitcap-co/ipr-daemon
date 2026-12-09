@@ -55,6 +55,15 @@ func updateExistingConfig(curr, target *iprdconfig.IPRDConfig) (*iprdconfig.IPRD
 		}
 		newCfg.AutoExplicit = false
 	}
+	if target.AutoIncludeVLANs && newCfg.Auto {
+		newCfg.AutoIncludeVLANs = !curr.AutoIncludeVLANs
+		log.Info(fmt.Sprintf("toggled auto_include_vlans: %v -> %v", curr.AutoIncludeVLANs, newCfg.AutoIncludeVLANs))
+	} else if !newCfg.Auto {
+		if target.AutoIncludeVLANs {
+			log.Error(fmt.Errorf("auto_include_vlans requires auto mode"))
+		}
+		newCfg.AutoIncludeVLANs = false
+	}
 	if target.Debug {
 		newCfg.Debug = !target.Debug || !curr.Debug
 		log.Info(fmt.Sprintf("toggled debug: %v -> %v", curr.Debug, newCfg.Debug))

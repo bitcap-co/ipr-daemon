@@ -215,10 +215,15 @@ func (p *setupPrompter) configure(cfg *iprdconfig.IPRDConfig, getInterfaces setu
 	cfg.Auto = mode != 1
 	cfg.AutoExplicit = mode == 3
 	if cfg.Auto {
+		cfg.AutoIncludeVLANs, err = p.yesNo("Listen on configured VLANs of the resolved LAN interface(s)?", cfg.AutoIncludeVLANs)
+		if err != nil {
+			return err
+		}
 		cfg.ListenInterfaces = nil
 		cfg.ListenInterface = ""
 		cfg.Interfaces = nil
 	} else {
+		cfg.AutoIncludeVLANs = false
 		if interfaceErr != nil {
 			return fmt.Errorf("list capture interfaces: %w", interfaceErr)
 		}
@@ -489,6 +494,9 @@ func (p *setupPrompter) printSummary(cfg *iprdconfig.IPRDConfig) {
 		fmt.Fprintln(p.out, "  Capture mode:          Automatic (all non-VLAN and LAN-marked interfaces)")
 	default:
 		fmt.Fprintf(p.out, "  Interfaces:            %s\n", strings.Join(cfg.ListenInterfaces, ", "))
+	}
+	if cfg.Auto {
+		fmt.Fprintf(p.out, "  Include VLANs:         %s\n", enabledText(cfg.AutoIncludeVLANs))
 	}
 	bind := cfg.Bind
 	if bind == "" {
