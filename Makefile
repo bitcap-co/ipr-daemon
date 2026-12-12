@@ -105,12 +105,16 @@ clean-build:
 	rm -f iprd-offline
 	rm -f gen-testdata
 
+## clean-pcap: clean pcapng capture files from current directory
+clean-pcap:
+	rm -f ./*.pcapng
+
 ## clean-go : clear go cache
 clean-go:
 	go clean -i -r -cache -modcache
 
 ## clean-all : fully clean build environment (all build artifacts and build containers)
-clean-all: vagrant-clean docker-clean clean-build
+clean-all: vagrant-clean docker-clean clean-build clean-pcap
 
 .prepare: $(DIST_DIR)
 
