@@ -227,7 +227,7 @@ func main() {
 	// start opted-in mDNS service advertisement (_iprd._tcp.local.)
 	var mdnsAdvertiser *iprd.MDNSAdvertiser
 	if cfg.MDNS {
-		mdnsAdvertiser, err = iprd.NewMDNSAdvertiser(cfg.Bind, cfg.Port, VERSION, cfg.MDNSInterfaces)
+		mdnsAdvertiser, err = iprd.NewMDNSAdvertiser(log, cfg.Bind, cfg.Port, VERSION, cfg.MDNSInterfaces)
 		if err != nil {
 			log.Warn(fmt.Sprintf("failed to advertise mDNS service: %v", err))
 		} else {
@@ -237,6 +237,7 @@ func main() {
 				}
 			}()
 			log.Info(fmt.Sprintf("advertising mDNS service -> %s.local. port %d", iprd.MDNSServiceType, cfg.Port))
+			log.Info(fmt.Sprintf("selected advertising interfaces: %v", mdnsAdvertiser.AdvertisedInterfaces()))
 		}
 	}
 

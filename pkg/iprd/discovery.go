@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,18 +64,25 @@ func mdnsInterfaceStates() ([]mdnsInterfaceState, error) {
 
 // MDNSAdvertiser publishes the iprd TCP endpoint over mDNS/DNS-SD.
 type MDNSAdvertiser struct {
+	log       Logger
 	client    *zeroconf.Client
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	closeOnce sync.Once
 	closeErr  error
+
+	interfacesMu sync.RWMutex
+	advertised   []string
 }
 
 // NewMDNSAdvertiser advertises the iprd TCP endpoint. Without selectors, a
 // wildcard bind publishes on operational multicast interfaces with a private IPv4 address and an
 // explicit bind publishes on its owning interface. Selectors restrict wildcard
 // advertisement; an explicit bind's owning interface is always added.
-func NewMDNSAdvertiser(bind string, port int, version string, selectors []string) (*MDNSAdvertiser, error) {
+func NewMDNSAdvertiser(logger Logger, bind string, port int, version string, selectors []string) (*MDNSAdvertiser, error) {
+	if logger == nil {
+		logger = NewLogger()
+	}
 	hostname, err := os.Hostname()
 	if err != nil {
 		return nil, fmt.Errorf("determine hostname: %w", err)
@@ -88,14 +96,22 @@ func NewMDNSAdvertiser(bind string, port int, version string, selectors []string
 	if err != nil {
 		return nil, err
 	}
-	if _, err := mdnsAdvertisementInterfaces(addr, explicit, selectors); err != nil {
+	if _, _, err := mdnsAdvertisementInterfaces(addr, explicit, selectors, false); err != nil {
 		return nil, err
 	}
 
+	advertiser := &MDNSAdvertiser{log: logger}
 	client := zeroconf.New().
 		Publish(service).
 		Interfaces(func() ([]net.Interface, error) {
-			return mdnsAdvertisementInterfaces(addr, explicit, selectors)
+			// Selectors were validated at startup; only an explicit bind's owner is mandatory on reload.
+			ifaces, reasons, err := mdnsAdvertisementInterfaces(addr, explicit, selectors, true)
+			if err != nil {
+				advertiser.log.Warn(fmt.Sprintf("failed to get mdns advertisement interfaces: %v", err))
+				return nil, err
+			}
+			advertiser.setAdvertisedInterfaces(ifaces, reasons)
+			return ifaces, nil
 		})
 	if explicit {
 		service.Addrs = []netip.Addr{addr}
@@ -107,16 +123,54 @@ func NewMDNSAdvertiser(bind string, port int, version string, selectors []string
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	advertiser := &MDNSAdvertiser{
-		client: opened,
-		cancel: cancel,
-	}
+	advertiser.client = opened
+	advertiser.cancel = cancel
 	advertiser.wg.Add(1)
 	go func() {
 		defer advertiser.wg.Done()
 		advertiser.watchInterfaces(ctx)
 	}()
 	return advertiser, nil
+}
+
+// AdvertisedInterfaces returns a copy of the names from the most recent successful
+// interface selection, including selections made during mDNS reloads.
+func (a *MDNSAdvertiser) AdvertisedInterfaces() []string {
+	if a == nil {
+		return nil
+	}
+	a.interfacesMu.RLock()
+	defer a.interfacesMu.RUnlock()
+	return slices.Clone(a.advertised)
+}
+
+func (a *MDNSAdvertiser) setAdvertisedInterfaces(ifaces []net.Interface, reasons map[string]string) {
+	names := make([]string, len(ifaces))
+	for i := range ifaces {
+		names[i] = ifaces[i].Name
+	}
+	a.interfacesMu.Lock()
+	previous := a.advertised
+	a.advertised = names
+	a.interfacesMu.Unlock()
+
+	if previous == nil {
+		return
+	}
+	for _, name := range previous {
+		if !slices.Contains(names, name) {
+			reason, present := reasons[name]
+			if !present {
+				reason = "interface no longer present"
+			}
+			a.log.Info(fmt.Sprintf("mDNS advertising interface removed: %s (%s)", name, reason))
+		}
+	}
+	for _, name := range names {
+		if !slices.Contains(previous, name) {
+			a.log.Info(fmt.Sprintf("mDNS advertising interface added: %s", name))
+		}
+	}
 }
 
 func (a *MDNSAdvertiser) watchInterfaces(ctx context.Context) {
@@ -219,8 +273,9 @@ func isMDNSHostRune(r rune) bool {
 		(r >= '0' && r <= '9') || r == '-' || r == '_')
 }
 
+const requiredFlags = net.FlagUp | net.FlagRunning | net.FlagMulticast
+
 func isOperationalMulticast(iface net.Interface) bool {
-	requiredFlags := net.FlagUp | net.FlagRunning | net.FlagMulticast
 	return iface.Flags&requiredFlags == requiredFlags
 }
 
@@ -242,44 +297,60 @@ func filterOperationalMulticastInterfaces(ifaces []net.Interface) []net.Interfac
 	return filtered
 }
 
-func mdnsAdvertisementInterfaces(bind netip.Addr, explicit bool, selectors []string) ([]net.Interface, error) {
+func mdnsAdvertisementInterfaces(bind netip.Addr, explicit bool, selectors []string, skipUnavailable bool) ([]net.Interface, map[string]string, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return nil, fmt.Errorf("list interfaces for mDNS advertisement: %w", err)
+		return nil, nil, fmt.Errorf("list interfaces for mDNS advertisement: %w", err)
 	}
 
+	reasons := mdnsInterfaceReasons(ifaces)
 	selected := make([]net.Interface, 0, len(selectors)+1)
 	if len(selectors) > 0 {
-		selected, err = resolveMDNSInterfaces(ifaces, selectors)
+		selected, err = resolveMDNSInterfaces(ifaces, selectors, skipUnavailable)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if !explicit {
 		if len(selectors) == 0 {
 			selected = filterOperationalMulticastInterfaces(ifaces)
 		}
-		return filterPrivateIPv4Interfaces(selected, (*net.Interface).Addrs), nil
+		return filterPrivateIPv4Interfaces(selected, (*net.Interface).Addrs, reasons), reasons, nil
 	}
 	owner, err := interfaceForAddressFrom(bind, ifaces)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return appendUniqueMDNSInterface(selected, *owner), nil
+	return appendUniqueMDNSInterface(selected, *owner), reasons, nil
 }
 
-func filterPrivateIPv4Interfaces(ifaces []net.Interface, addrs func(*net.Interface) ([]net.Addr, error)) []net.Interface {
+func mdnsInterfaceReasons(ifaces []net.Interface) map[string]string {
+	reasons := make(map[string]string, len(ifaces))
+	for _, iface := range ifaces {
+		if missing := requiredFlags &^ iface.Flags; missing != 0 {
+			reasons[iface.Name] = "missing interface flags: " + missing.String()
+		} else {
+			reasons[iface.Name] = "no longer selected"
+		}
+	}
+	return reasons
+}
+
+func filterPrivateIPv4Interfaces(ifaces []net.Interface, addrs func(*net.Interface) ([]net.Addr, error), reasons map[string]string) []net.Interface {
 	var selected []net.Interface
 	for i := range ifaces {
 		addresses, err := addrs(&ifaces[i])
 		if err != nil {
+			reasons[ifaces[i].Name] = "cannot list addresses: " + err.Error()
 			continue
 		}
+		reasons[ifaces[i].Name] = "no private IPv4 address"
 		for _, addr := range addresses {
 			ip, ok := netAddressIP(addr)
 			ip = ip.Unmap()
 			if ok && ip.Is4() && ip.IsPrivate() {
 				selected = append(selected, ifaces[i])
+				delete(reasons, ifaces[i].Name)
 				break
 			}
 		}
@@ -287,7 +358,7 @@ func filterPrivateIPv4Interfaces(ifaces []net.Interface, addrs func(*net.Interfa
 	return selected
 }
 
-func resolveMDNSInterfaces(ifaces []net.Interface, selectors []string) ([]net.Interface, error) {
+func resolveMDNSInterfaces(ifaces []net.Interface, selectors []string, skipUnavailable bool) ([]net.Interface, error) {
 	selected := make([]net.Interface, 0, len(selectors))
 	for _, rawSelector := range selectors {
 		selector := strings.TrimSpace(rawSelector)
@@ -313,6 +384,9 @@ func resolveMDNSInterfaces(ifaces []net.Interface, selectors []string) ([]net.In
 					break
 				}
 			}
+		}
+		if skipUnavailable && (matched == nil || !isOperationalMulticast(*matched)) {
+			continue
 		}
 		if matched == nil {
 			return nil, fmt.Errorf("mDNS interface %q not found", selector)

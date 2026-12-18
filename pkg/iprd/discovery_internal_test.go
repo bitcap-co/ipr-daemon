@@ -1,11 +1,60 @@
 package iprd
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"reflect"
 	"testing"
 )
+
+type mdnsChangeLog struct {
+	Logger
+	messages []string
+}
+
+func (l *mdnsChangeLog) Info(message string) { l.messages = append(l.messages, message) }
+
+func TestMDNSSelectedInterfaces(t *testing.T) {
+	a := &MDNSAdvertiser{log: &mdnsChangeLog{}}
+	a.setAdvertisedInterfaces([]net.Interface{{Name: "lan0"}, {Name: "lan1"}}, nil)
+	first := a.AdvertisedInterfaces()
+	if !reflect.DeepEqual(first, []string{"lan0", "lan1"}) {
+		t.Fatalf("initial selection = %v", first)
+	}
+	first[0] = "changed"
+	if got := a.AdvertisedInterfaces()[0]; got != "lan0" {
+		t.Fatalf("caller changed internal selection to %q", got)
+	}
+	a.setAdvertisedInterfaces([]net.Interface{{Name: "lan2"}}, nil)
+	if got := a.AdvertisedInterfaces(); !reflect.DeepEqual(got, []string{"lan2"}) {
+		t.Fatalf("updated selection = %v", got)
+	}
+	a.setAdvertisedInterfaces(nil, nil)
+	if got := a.AdvertisedInterfaces(); len(got) != 0 {
+		t.Fatalf("stale selection after all interfaces removed: %v", got)
+	}
+}
+
+func TestMDNSLogsInterfaceChanges(t *testing.T) {
+	log := &mdnsChangeLog{}
+	a := &MDNSAdvertiser{log: log}
+	lan, wifi := net.Interface{Name: "lan0"}, net.Interface{Name: "wifi0"}
+	a.setAdvertisedInterfaces([]net.Interface{lan, wifi}, nil)
+	a.setAdvertisedInterfaces([]net.Interface{wifi, lan}, nil)
+	a.setAdvertisedInterfaces([]net.Interface{wifi}, nil)
+	a.setAdvertisedInterfaces(nil, nil)
+	a.setAdvertisedInterfaces([]net.Interface{lan}, nil)
+	a.setAdvertisedInterfaces([]net.Interface{lan}, nil)
+	want := []string{
+		"mDNS advertising interface removed: lan0 (interface no longer present)",
+		"mDNS advertising interface removed: wifi0 (interface no longer present)",
+		"mDNS advertising interface added: lan0",
+	}
+	if !reflect.DeepEqual(log.messages, want) {
+		t.Fatalf("change log = %v, want %v", log.messages, want)
+	}
+}
 
 func TestIsOperationalMulticastInterface(t *testing.T) {
 	required := net.FlagUp | net.FlagRunning | net.FlagMulticast
@@ -63,7 +112,8 @@ func TestFilterPrivateIPv4Interfaces(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ifaces := []net.Interface{{Index: 1}, {Index: 2}}
+			ifaces := []net.Interface{{Index: 1, Name: "unreadable"}, {Index: 2, Name: "test0"}}
+			reasons := make(map[string]string)
 			got := filterPrivateIPv4Interfaces(ifaces, func(iface *net.Interface) ([]net.Addr, error) {
 				if iface.Index == 1 {
 					return nil, errors.New("addresses unavailable")
@@ -73,7 +123,10 @@ func TestFilterPrivateIPv4Interfaces(t *testing.T) {
 					addrs = append(addrs, &net.IPNet{IP: net.ParseIP(ip)})
 				}
 				return addrs, nil
-			})
+			}, reasons)
+			if reasons["unreadable"] != "cannot list addresses: addresses unavailable" || (!tt.want && reasons["test0"] != "no private IPv4 address") {
+				t.Fatalf("unexpected removal reasons: %v", reasons)
+			}
 			if tt.want && (len(got) != 1 || got[0].Index != 2) || !tt.want && len(got) != 0 {
 				t.Fatalf("unexpected selected interfaces: %v", got)
 			}
@@ -89,13 +142,34 @@ func TestResolveMDNSInterfaces(t *testing.T) {
 		{Index: 9, Name: "down0", Flags: net.FlagUp | net.FlagMulticast},
 	}
 
-	got, err := resolveMDNSInterfaces(ifaces, []string{"lan0", "7", "2"})
+	got, err := resolveMDNSInterfaces(ifaces, []string{"lan0", "7", "2"}, false)
 	if err != nil {
 		t.Fatalf("resolveMDNSInterfaces() error = %v", err)
 	}
 	want := []net.Interface{ifaces[0], ifaces[1]}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("resolveMDNSInterfaces() = %#v, want %#v", got, want)
+	}
+}
+
+func TestWildcardReloadKeepsHealthySelector(t *testing.T) {
+	up := net.FlagUp | net.FlagRunning | net.FlagMulticast
+	bridge := net.Interface{Index: 7, Name: "virbr0", Flags: up}
+	lan := net.Interface{Index: 2, Name: "enp42s0", Flags: up}
+	down := bridge
+	down.Flags &^= net.FlagRunning
+	log := &mdnsChangeLog{}
+	a := &MDNSAdvertiser{log: log}
+	for _, ifaces := range [][]net.Interface{{bridge, lan}, {down, lan}, {lan}, {bridge, lan}} {
+		selected, err := resolveMDNSInterfaces(ifaces, []string{bridge.Name, lan.Name}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.setAdvertisedInterfaces(selected, mdnsInterfaceReasons(ifaces))
+	}
+	want := []string{"mDNS advertising interface removed: virbr0 (missing interface flags: running)", "mDNS advertising interface added: virbr0"}
+	if !reflect.DeepEqual(log.messages, want) {
+		t.Fatalf("change log = %v, want %v", log.messages, want)
 	}
 }
 
@@ -117,7 +191,7 @@ func TestResolveMDNSInterfacesRejectsInvalidSelectors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := resolveMDNSInterfaces(ifaces, []string{tt.selector}); err == nil {
+			if _, err := resolveMDNSInterfaces(ifaces, []string{tt.selector}, false); err == nil {
 				t.Fatalf("resolveMDNSInterfaces(%q) returned nil error", tt.selector)
 			}
 		})
