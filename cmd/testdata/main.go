@@ -36,7 +36,7 @@ const maxDecompressedPayloadSize = 64 * 1024 * 1024
 
 var (
 	pcapNGMagic                   = []byte{0x0a, 0x0d, 0x0d, 0x0a}
-	payloadIPv4RE                 = regexp.MustCompile(`\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\b`)
+	payloadIPv4RE                 = regexp.MustCompile(`(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])`)
 	payloadMACRE                  = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
 	payloadCompactMACRE           = regexp.MustCompile(`(?i)\b[0-9a-f]{12}\b`)
 	payloadIPv6Token              = regexp.MustCompile(`(?i)\b[0-9a-f:.]*:[0-9a-f:.]+\b`)
