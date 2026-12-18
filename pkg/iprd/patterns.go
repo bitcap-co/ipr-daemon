@@ -29,9 +29,12 @@ const (
 	IBeLink     MinerTypeHint = "ibelink"
 )
 
+const (
+	validIPV4RE = `(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])`
+	validMACRE  = `(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}`
+)
+
 var (
-	validIP  = regexp.MustCompile(`\b(?:(?:2(?:[0-4][0-9]|5[0-5])|[0-1]?[0-9]?[0-9])\.){3}(?:(?:2([0-4][0-9]|5[0-5])|[0-1]?[0-9]?[0-9]))\b`)
-	validMAC = regexp.MustCompile(`([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})`)
 	// minerPorts is a map of UDP destination ports to MinerTypeHint.
 	minerPorts = map[int]MinerTypeHint{
 		14235: Antminer, // Known common port for other miner types as well (blackminer/hammer)
@@ -47,12 +50,12 @@ var (
 	}
 	// msgPatterns is a map of MinerTypeHint to regex UDP payload patterns.
 	msgPatterns = map[MinerTypeHint]*regexp.Regexp{
-		Antminer:   regexp.MustCompile(fmt.Sprintf(`^%s,%s$`, validIP, validMAC)),
-		Iceriver:   regexp.MustCompile(fmt.Sprintf(`^addr:%s$`, validIP)),
-		Whatsminer: regexp.MustCompile(fmt.Sprintf(`^IP:%sMAC:%s$`, validIP, validMAC)),
+		Antminer:   regexp.MustCompile(fmt.Sprintf(`^%s,%s$`, validIPV4RE, validMACRE)),
+		Iceriver:   regexp.MustCompile(fmt.Sprintf(`^addr:%s$`, validIPV4RE)),
+		Whatsminer: regexp.MustCompile(fmt.Sprintf(`^IP:%sMAC:%s$`, validIPV4RE, validMACRE)),
 		Elphapex:   regexp.MustCompile(`^DG_IPREPORT_ONLY$`),
-		IPollo:     regexp.MustCompile(fmt.Sprintf(`^IP Addr:\[%s\].*?MAC Addr:\[%s\]`, validIP, validMAC)),
-		HiveGPU:    regexp.MustCompile(fmt.Sprintf(`^HiveOS %s$`, validIP)),
+		IPollo:     regexp.MustCompile(fmt.Sprintf(`^IP Addr:\[%s\].*?MAC Addr:\[%s\]`, validIPV4RE, validMACRE)),
+		HiveGPU:    regexp.MustCompile(fmt.Sprintf(`^HiveOS %s$`, validIPV4RE)),
 	}
 	reportModels = map[MinerTypeHint]reportModelFactory{
 		Goldshell: func() IPReportModel { return &GoldshellIPReport{} },
