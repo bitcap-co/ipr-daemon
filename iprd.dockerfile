@@ -24,7 +24,8 @@ auto = false
 # auto_explicit is a switch to only resolve the first explicitly marked LAN interface
 # by it's description for auto mode. (aimed for OPNsense/pfSense).
 auto_explicit = false
-# Also listen on configured VLAN interfaces of the automatically selected interfaces.
+# auto_include_vlans is a swtich to also listen on configured VLAN interfaces of
+# the automatically selected interfaces.
 # Requires auto = true; works with or without auto_explicit.
 auto_include_vlans = false
 # listen_interfaces contains the names or indexes of interfaces for listen/capture.
@@ -40,7 +41,8 @@ forward_known = false
 # mdns advertises the TCP forwarding endpoint as _iprd._tcp.local. for LAN discovery.
 mdns = false
 # mdns_interfaces optionally restricts advertisement to interface names or indexes.
-# Empty advertises on all operational multicast interfaces when forward_bind is empty.
+# Wildcard binds advertise only on operational multicast interfaces with a private IPv4 address.
+# Empty selects all such interfaces.
 # The interface owning an explicit forward_bind is always included.
 mdns_interfaces = []
 # no_root_network is a switch to remove the interface network from BPF filter.

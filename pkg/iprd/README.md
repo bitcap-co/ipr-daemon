@@ -98,7 +98,7 @@ if err != nil {
 defer advertiser.Close()
 ```
 
-Interface selectors may be interface names or indexes. With a wildcard bind and no selectors, the service is advertised on every operational multicast interface. With an explicit bind address, the interface owning that address is always included. The advertiser watches for local interface changes and reloads the advertisement automatically; call `Close()` to withdraw it cleanly.
+Interface selectors may be interface names or indexes. With a wildcard bind, the service is advertised only on operational multicast interfaces with at least one RFC 1918 IPv4 address. Selectors narrow that set; if none qualify, no interface is advertised on. With an explicit bind address, the interface owning that address is always included. The advertiser watches for local interface changes and reloads the advertisement automatically; call `Close()` to withdraw it cleanly.
 
 ### IP Report Parsing & Validation
 
