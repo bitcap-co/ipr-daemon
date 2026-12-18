@@ -47,6 +47,40 @@ func TestFilterOperationalMulticastInterfaces(t *testing.T) {
 	}
 }
 
+func TestFilterPrivateIPv4Interfaces(t *testing.T) {
+	tests := []struct {
+		name string
+		ips  []string
+		want bool
+	}{
+		{"10/8", []string{"10.0.0.1"}, true},
+		{"172.16/12", []string{"172.31.0.1"}, true},
+		{"mixed", []string{"203.0.113.2", "192.168.1.1", "10.0.1.1"}, true},
+		{"public", []string{"172.32.0.1"}, false},
+		{"IPv6 only", []string{"fd00::1", "2001:db8::1"}, false},
+		{"other local ranges", []string{"127.0.0.1", "169.254.1.1", "100.64.0.1"}, false},
+		{"no addresses", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ifaces := []net.Interface{{Index: 1}, {Index: 2}}
+			got := filterPrivateIPv4Interfaces(ifaces, func(iface *net.Interface) ([]net.Addr, error) {
+				if iface.Index == 1 {
+					return nil, errors.New("addresses unavailable")
+				}
+				var addrs []net.Addr
+				for _, ip := range tt.ips {
+					addrs = append(addrs, &net.IPNet{IP: net.ParseIP(ip)})
+				}
+				return addrs, nil
+			})
+			if tt.want && (len(got) != 1 || got[0].Index != 2) || !tt.want && len(got) != 0 {
+				t.Fatalf("unexpected selected interfaces: %v", got)
+			}
+		})
+	}
+}
+
 func TestResolveMDNSInterfaces(t *testing.T) {
 	required := net.FlagUp | net.FlagRunning | net.FlagMulticast
 	ifaces := []net.Interface{

@@ -71,7 +71,7 @@ type MDNSAdvertiser struct {
 }
 
 // NewMDNSAdvertiser advertises the iprd TCP endpoint. Without selectors, a
-// wildcard bind publishes on every operational multicast interface and an
+// wildcard bind publishes on operational multicast interfaces with a private IPv4 address and an
 // explicit bind publishes on its owning interface. Selectors restrict wildcard
 // advertisement; an explicit bind's owning interface is always added.
 func NewMDNSAdvertiser(bind string, port int, version string, selectors []string) (*MDNSAdvertiser, error) {
@@ -243,10 +243,6 @@ func filterOperationalMulticastInterfaces(ifaces []net.Interface) []net.Interfac
 }
 
 func mdnsAdvertisementInterfaces(bind netip.Addr, explicit bool, selectors []string) ([]net.Interface, error) {
-	if len(selectors) == 0 && !explicit {
-		return operationalMulticastInterfaces()
-	}
-
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil, fmt.Errorf("list interfaces for mDNS advertisement: %w", err)
@@ -259,14 +255,36 @@ func mdnsAdvertisementInterfaces(bind netip.Addr, explicit bool, selectors []str
 			return nil, err
 		}
 	}
-	if explicit {
-		owner, err := interfaceForAddressFrom(bind, ifaces)
-		if err != nil {
-			return nil, err
+	if !explicit {
+		if len(selectors) == 0 {
+			selected = filterOperationalMulticastInterfaces(ifaces)
 		}
-		selected = appendUniqueMDNSInterface(selected, *owner)
+		return filterPrivateIPv4Interfaces(selected, (*net.Interface).Addrs), nil
 	}
-	return selected, nil
+	owner, err := interfaceForAddressFrom(bind, ifaces)
+	if err != nil {
+		return nil, err
+	}
+	return appendUniqueMDNSInterface(selected, *owner), nil
+}
+
+func filterPrivateIPv4Interfaces(ifaces []net.Interface, addrs func(*net.Interface) ([]net.Addr, error)) []net.Interface {
+	var selected []net.Interface
+	for i := range ifaces {
+		addresses, err := addrs(&ifaces[i])
+		if err != nil {
+			continue
+		}
+		for _, addr := range addresses {
+			ip, ok := netAddressIP(addr)
+			ip = ip.Unmap()
+			if ok && ip.Is4() && ip.IsPrivate() {
+				selected = append(selected, ifaces[i])
+				break
+			}
+		}
+	}
+	return selected
 }
 
 func resolveMDNSInterfaces(ifaces []net.Interface, selectors []string) ([]net.Interface, error) {
