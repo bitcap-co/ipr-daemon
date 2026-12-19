@@ -37,10 +37,9 @@ func validIPReportPacket(mac string, interfaceIndex int, port int) *iprd.IPRepor
 	}
 }
 
-func sealminerFixturePacket(t *testing.T) *iprd.IPReportPacket {
+func getTestFixturePacket(t *testing.T, captureName string) *iprd.IPReportPacket {
 	t.Helper()
-
-	file, err := os.Open(filepath.Join("testdata", "captures", "sealminer.pcapng"))
+	file, err := os.Open(filepath.Join("testdata", "captures", captureName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +57,6 @@ func sealminerFixturePacket(t *testing.T) *iprd.IPReportPacket {
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	packet, err := iprd.CapturedPacket{
 		Data:        data,
 		CaptureInfo: captureInfo,
@@ -183,7 +181,7 @@ func TestPacketProcessorDecompressesZlibDatagrams(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			processor := iprd.NewPacketProcessor(nil)
-			packet := sealminerFixturePacket(t)
+			packet := getTestFixturePacket(t, "sealminer.pcapng")
 			want := decompressSealminerFixture(t, packet.Datagram)
 			if tc.offset == 0 {
 				packet.Datagram = bytes.Clone(packet.Datagram[8:])
@@ -214,7 +212,7 @@ func TestPacketProcessorLimitsDecompressedDatagramSize(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			processor := iprd.NewPacketProcessor(nil)
-			packet := sealminerFixturePacket(t)
+			packet := getTestFixturePacket(t, "sealminer.pcapng")
 			payload := decompressSealminerFixture(t, packet.Datagram)
 			if len(payload) > tc.size {
 				t.Fatalf("Sealminer fixture payload length = %d, want at most %d", len(payload), tc.size)
@@ -289,5 +287,32 @@ func TestPacketProcessorValidatesPatternContainingNullBytes(t *testing.T) {
 	}
 	if secondPacket.MinerHint != iprd.Elphapex {
 		t.Fatalf("packet miner hint = %v, want %v", secondPacket.MinerHint, iprd.Elphapex)
+	}
+}
+
+func TestPacketFixturesAgainstProcessor(t *testing.T) {
+	for _, tf := range []struct {
+		name        string
+		fixtureName string
+		wantHint    iprd.MinerTypeHint
+	}{
+		{"antminer fixture", "dragonball.pcapng", iprd.Antminer},
+		{"elphapex fixture", "elphapex.pcapng", iprd.Elphapex},
+		{"goldshell fixture", "goldshell.pcapng", iprd.Goldshell},
+		{"ibelink fixture", "ibelink.pcapng", iprd.IBeLink},
+		{"ipollo fixture", "ipollo.pcapng", iprd.IPollo},
+		{"whatsminer fixture", "whatsminer.pcapng", iprd.Whatsminer},
+		{"sealminer fixture", "sealminer.pcapng", iprd.Sealminer},
+	} {
+		t.Run(tf.name, func(t *testing.T) {
+			processor := iprd.NewPacketProcessor(nil)
+			packet := getTestFixturePacket(t, tf.fixtureName)
+			if err := processor.ParseIPReportPacket(packet); err != nil {
+				t.Fatalf("ParseIPReportPacket() error = %v, want nil", err)
+			}
+			if packet.MinerHint != tf.wantHint {
+				t.Fatalf("packet miner hint = %v, want %v", packet.MinerHint, tf.wantHint)
+			}
+		})
 	}
 }
